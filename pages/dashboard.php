@@ -34,11 +34,18 @@ layout_start('Tổng quan');
 <h1>Tổng quan hôm nay</h1>
 <?php if ($needSetup): ?>
   <div class="card hint">
-    <b>Bắt đầu trong 3 bước:</b>
+    <?php
+      $steps = [
+        '<a href="' . url('products') . '">Thêm ' . h(mb_strtolower($ind['item'])) . '</a> và giá.',
+        '<a href="' . url('settings') . '">Cài tài khoản ngân hàng</a> để hóa đơn có mã QR chuyển khoản.',
+      ];
+      if ($ind['booking']) $steps[] = 'Gửi link đặt lịch bên dưới cho khách qua Zalo, Facebook.';
+      if (!empty($ind['qr'])) $steps[] = '<a href="' . url('qr') . '">In mã QR</a> đặt ở ' . h(mb_strtolower($ind['seat'])) . ' để khách tự chọn ' . h(mb_strtolower($ind['item'])) . '.';
+      if (!$ind['booking'] && empty($ind['qr'])) $steps[] = '<a href="' . url('staff') . '">Thêm ' . h(mb_strtolower($ind['staff_word'])) . '</a> để cùng bán hàng (nếu có).';
+    ?>
+    <b>Bắt đầu trong <?= count($steps) ?> bước:</b>
     <ol>
-      <li><a href="<?= url('products') ?>">Thêm <?= h(mb_strtolower($ind['item'])) ?></a> và giá.</li>
-      <li><a href="<?= url('settings') ?>">Cài tài khoản ngân hàng</a> để hóa đơn có mã QR chuyển khoản.</li>
-      <?php if ($ind['booking']): ?><li>Gửi link đặt lịch bên dưới cho khách qua Zalo, Facebook.</li><?php endif; ?>
+      <?php foreach ($steps as $st): ?><li><?= $st ?></li><?php endforeach; ?>
     </ol>
   </div>
 <?php endif; ?>
