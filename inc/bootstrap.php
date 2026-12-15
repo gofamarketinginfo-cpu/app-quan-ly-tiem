@@ -1,0 +1,626 @@
+<?php
+declare(strict_types=1);
+
+date_default_timezone_set('Asia/Ho_Chi_Minh');
+mb_internal_encoding('UTF-8');
+
+define('APP_ROOT', dirname(__DIR__));
+define('APP_VERSION', '0.5.0');
+// Ảnh tải lên: dung lượng tối đa và cạnh dài nhất sau khi thu nhỏ
+const IMG_MAX_BYTES = 3 * 1024 * 1024;
+const IMG_MAX_SIDE = 800;
+
+// Giới hạn gói Free
+const PLAN_LIMITS = [
+    'free' => ['users' => 3, 'products' => 100, 'bookings_month' => 300, 'report_days' => 30],
+    'basic' => ['users' => 1000, 'products' => 100000, 'bookings_month' => 1000000, 'report_days' => 3650],
+    'pro'  => ['users' => 1000, 'products' => 100000, 'bookings_month' => 1000000, 'report_days' => 3650],
+];
+const PLAN_NAMES = ['free' => 'Free', 'basic' => 'Cơ bản', 'pro' => 'Pro'];
+
+function effective_plan(array $shop): string
+{
+    $plan = $shop['plan'] ?? 'free';
+    if ($plan !== 'free' && !empty($shop['plan_expires']) && $shop['plan_expires'] < date('Y-m-d')) {
+        return 'free';
+    }
+    return isset(PLAN_LIMITS[$plan]) ? $plan : 'free';
+}
+
+require APP_ROOT . '/inc/paths.php';
+$__cfg = config_path();
+if ($__cfg === null) {
+    header('Location: install.php');
+    exit;
+}
+require $__cfg;
+define('CONFIG_FILE', $__cfg);
+unset($__cfg);
+require APP_ROOT . '/inc/industries.php';
+require APP_ROOT . '/inc/presets.php';
+require APP_ROOT . '/inc/migrate.php';
+
+ini_set('display_errors', defined('APP_DEBUG') && APP_DEBUG ? '1' : '0');
+error_reporting(E_ALL);
+
+session_name('qlq_sess');
+session_set_cookie_params([
+    'lifetime' => 0,
+    'path' => '/',
+    'httponly' => true,
+    'samesite' => 'Lax',
+    'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+]);
+session_start();
+
+function db(): PDO
+{
+    static $pdo = null;
+    if ($pdo === null) {
+        $dsn = 'mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=utf8mb4';
+        $pdo = new PDO($dsn, DB_USER, DB_PASS, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false,
+        ]);
+        $pdo->exec("SET time_zone = '+07:00'");
+    }
+    return $pdo;
+}
+
+function q(string $sql, array $params = []): PDOStatement
+{
+    $st = db()->prepare($sql);
+    $st->execute($params);
+    return $st;
+}
+
+/** Cài đặt chung của hệ thống (admin chỉnh trong trang quản trị). */
+function setting(string $k, string $default = ''): string
+{
+    static $cache = null;
+    if ($cache === null) {
+        $cache = [];
+        try {
+            foreach (q('SELECT k, v FROM settings')->fetchAll() as $r) {
+                $cache[$r['k']] = (string)$r['v'];
+            }
+        } catch (PDOException $e) {
+        }
+    }
+    return ($cache[$k] ?? '') !== '' ? $cache[$k] : $default;
+}
+
+function set_setting(string $k, string $v): void
+{
+    q('REPLACE INTO settings (k, v) VALUES (?, ?)', [$k, $v]);
+}
+
+function brand(): string
+{
+    return setting('brand_name', 'Quản Lý Quán');
+}
+
+function check_schema(): void
+{
+    if ((int)setting('schema_version', '1') >= SCHEMA_VERSION) {
+        return;
+    }
+    // Tự nâng cấp database khi có bản code mới (an toàn, chạy nhiều lần không sao)
+    $lock = DATA_DIR . '/migrate.lock';
+    $fh = ensure_data_dir() ? @fopen($lock, 'c') : false;
+    if ($fh && !flock($fh, LOCK_EX | LOCK_NB)) {
+        http_response_code(503);
+        header('Retry-After: 5');
+        exit('<meta charset="utf-8"><meta http-equiv="refresh" content="5"><p style="font-family:sans-serif;padding:20px">Hệ thống đang cập nhật, vui lòng chờ vài giây...</p>');
+    }
+    try {
+        if ((int)db()->query("SELECT v FROM settings WHERE k = 'schema_version'")->fetchColumn() < SCHEMA_VERSION) {
+            run_migrations(db());
+            relocate_old_uploads();
+        }
+    } catch (Throwable $e) {
+        error_log('Migration failed: ' . $e->getMessage());
+        http_response_code(500);
+        exit('<meta charset="utf-8"><p style="font-family:sans-serif;padding:20px">Không cập nhật được database. Quản trị viên mở <a href="upgrade.php">upgrade.php</a> để xem chi tiết.</p>');
+    } finally {
+        if ($fh) {
+            flock($fh, LOCK_UN);
+            fclose($fh);
+        }
+    }
+}
+
+function h($s): string
+{
+    return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8');
+}
+
+function money($n): string
+{
+    return number_format((int)$n, 0, ',', '.') . ' đ';
+}
+
+function url(string $page, array $params = []): string
+{
+    $params = array_merge(['p' => $page], $params);
+    return 'index.php?' . http_build_query($params);
+}
+
+function base_url(): string
+{
+    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+    $dir = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/');
+    return $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . $dir . '/';
+}
+
+function redirect(string $to): void
+{
+    header('Location: ' . $to);
+    exit;
+}
+
+function flash(?string $msg = null, string $type = 'ok')
+{
+    if ($msg !== null) {
+        $_SESSION['flash'][] = [$type, $msg];
+        return null;
+    }
+    $out = $_SESSION['flash'] ?? [];
+    unset($_SESSION['flash']);
+    return $out;
+}
+
+function csrf_token(): string
+{
+    if (empty($_SESSION['csrf'])) {
+        $_SESSION['csrf'] = bin2hex(random_bytes(16));
+    }
+    return $_SESSION['csrf'];
+}
+
+function csrf_field(): string
+{
+    return '<input type="hidden" name="_csrf" value="' . h(csrf_token()) . '">';
+}
+
+function csrf_check(): void
+{
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        if (!$_POST && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+            http_response_code(413);
+            exit('<meta charset="utf-8"><p style="font-family:sans-serif;padding:20px">File gửi lên quá lớn. Ảnh tối đa 3 MB. <a href="javascript:history.back()">Quay lại</a></p>');
+        }
+        $t = $_POST['_csrf'] ?? '';
+        if (!is_string($t) || !hash_equals(csrf_token(), $t)) {
+            http_response_code(400);
+            exit('Phiên làm việc đã hết hạn. Vui lòng quay lại và thử lại.');
+        }
+    }
+}
+
+function post(string $key, $default = '')
+{
+    $v = $_POST[$key] ?? $default;
+    return is_string($v) ? trim($v) : $v;
+}
+
+function normalize_phone(string $p): string
+{
+    $p = preg_replace('/\D+/', '', $p);
+    if (str_starts_with($p, '84') && strlen($p) >= 11) {
+        $p = '0' . substr($p, 2);
+    }
+    return $p;
+}
+
+function valid_phone(string $p): bool
+{
+    return (bool)preg_match('/^0\d{9,10}$/', $p);
+}
+
+function current_user(): ?array
+{
+    static $u = false;
+    if ($u === false) {
+        $u = null;
+        if (!empty($_SESSION['uid'])) {
+            $u = q('SELECT * FROM users WHERE id = ? AND active = 1', [$_SESSION['uid']])->fetch() ?: null;
+        }
+    }
+    return $u;
+}
+
+function current_shop(): ?array
+{
+    static $s = false;
+    if ($s === false) {
+        $u = current_user();
+        $s = $u ? (q('SELECT * FROM shops WHERE id = ?', [$u['shop_id']])->fetch() ?: null) : null;
+    }
+    return $s;
+}
+
+function require_login(): array
+{
+    $u = current_user();
+    if (!$u) {
+        redirect(url('login'));
+    }
+    $shop = current_shop();
+    if (($shop['status'] ?? 'active') !== 'active' && empty($_SESSION['impersonated_by'])) {
+        $_SESSION = [];
+        flash('Tài khoản tiệm đang bị khóa. Vui lòng liên hệ ' . setting('hotline', 'quản trị viên') . '.', 'err');
+        redirect(url('login'));
+    }
+    if (empty($shop['onboarded']) && ($_GET['p'] ?? '') !== 'setup' && $u['role'] === 'owner') {
+        redirect(url('setup'));
+    }
+    return $u;
+}
+
+function require_owner(): void
+{
+    $u = require_login();
+    if ($u['role'] !== 'owner') {
+        flash('Chỉ chủ quán mới dùng được chức năng này.', 'err');
+        redirect(url('dashboard'));
+    }
+}
+
+function sid(): int
+{
+    return (int)current_shop()['id'];
+}
+
+function limit_of(string $key, ?array $shop = null): int
+{
+    $shop = $shop ?? current_shop();
+    return PLAN_LIMITS[effective_plan($shop)][$key];
+}
+
+function upgrade_note(string $what): string
+{
+    return 'Gói Free giới hạn ' . $what . '. Nâng cấp gói để dùng thêm.';
+}
+
+function industry_type(string $industry): string
+{
+    $g = INDUSTRIES[$industry]['group'] ?? 'beauty';
+    return ['beauty' => 'salon', 'food' => 'restaurant', 'retail' => 'shop'][$g];
+}
+
+/** Thêm danh mục mẫu theo ngành (bỏ qua mục đã có cùng tên). */
+function seed_samples(int $shopId, string $industry): int
+{
+    $n = 0;
+    $isService = !empty(INDUSTRIES[$industry]['booking']) ? 1 : 0;
+    foreach (INDUSTRIES[$industry]['samples'] ?? [] as [$name, $cat, $price, $dur]) {
+        if (q('SELECT 1 FROM products WHERE shop_id = ? AND name = ?', [$shopId, $name])->fetch()) {
+            continue;
+        }
+        q('INSERT INTO products (shop_id, name, category, price, duration_min, is_service, image) VALUES (?,?,?,?,?,?,?)',
+            [$shopId, $name, $cat, $price, $dur, $isService, guess_preset($name, $industry)]);
+        $n++;
+    }
+    return $n;
+}
+
+function booking_status_label(string $s): string
+{
+    return ['pending' => 'Chờ xác nhận', 'confirmed' => 'Đã xác nhận', 'done' => 'Hoàn thành', 'cancelled' => 'Đã hủy'][$s] ?? $s;
+}
+
+function find_or_create_customer(int $shopId, string $name, string $phone): int
+{
+    $c = q('SELECT id, name FROM customers WHERE shop_id = ? AND phone = ?', [$shopId, $phone])->fetch();
+    if ($c) {
+        if ($name !== '' && $c['name'] === 'Khách lẻ') {
+            q('UPDATE customers SET name = ? WHERE id = ?', [$name, $c['id']]);
+        }
+        return (int)$c['id'];
+    }
+    q('INSERT INTO customers (shop_id, name, phone) VALUES (?, ?, ?)', [$shopId, $name !== '' ? $name : 'Khách lẻ', $phone]);
+    return (int)db()->lastInsertId();
+}
+
+function bookings_this_month(int $shopId): int
+{
+    return (int)q(
+        "SELECT COUNT(*) FROM bookings WHERE shop_id = ? AND status <> 'cancelled'
+         AND created_at >= DATE_FORMAT(NOW(), '%Y-%m-01')",
+        [$shopId]
+    )->fetchColumn();
+}
+
+/** Trả về danh sách khung giờ trống (H:i) trong ngày cho một dịch vụ/nhân viên. */
+function free_slots(array $shop, string $date, int $duration, ?int $staffId): array
+{
+    $slot = max(10, (int)$shop['slot_minutes']);
+    $duration = max($slot, $duration);
+    $open = strtotime($date . ' ' . $shop['open_time']);
+    $close = strtotime($date . ' ' . $shop['close_time']);
+    if (!$open || !$close) {
+        return [];
+    }
+    $capacity = max(1, (int)q(
+        'SELECT COUNT(*) FROM users WHERE shop_id = ? AND active = 1 AND bookable = 1',
+        [$shop['id']]
+    )->fetchColumn());
+
+    $rows = q(
+        "SELECT staff_id, start_at, end_at FROM bookings
+         WHERE shop_id = ? AND status IN ('pending','confirmed') AND DATE(start_at) = ?",
+        [$shop['id'], $date]
+    )->fetchAll();
+
+    $out = [];
+    $now = time();
+    for ($t = $open; $t + $duration * 60 <= $close; $t += $slot * 60) {
+        if ($t <= $now + 15 * 60) {
+            continue;
+        }
+        $end = $t + $duration * 60;
+        $overlap = 0;
+        $staffBusy = false;
+        foreach ($rows as $r) {
+            if (strtotime($r['start_at']) < $end && strtotime($r['end_at']) > $t) {
+                $overlap++;
+                if ($staffId && (int)$r['staff_id'] === $staffId) {
+                    $staffBusy = true;
+                }
+            }
+        }
+        if ($overlap < $capacity && !$staffBusy) {
+            $out[] = date('H:i', $t);
+        }
+    }
+    return $out;
+}
+
+/** Chọn nhân viên rảnh cho khung giờ (khi khách chọn "bất kỳ"). */
+function pick_free_staff(int $shopId, string $start, string $end): ?int
+{
+    $ids = q('SELECT id FROM users WHERE shop_id = ? AND active = 1 AND bookable = 1 ORDER BY id', [$shopId])
+        ->fetchAll(PDO::FETCH_COLUMN);
+    foreach ($ids as $id) {
+        $busy = q(
+            "SELECT COUNT(*) FROM bookings WHERE shop_id = ? AND staff_id = ? AND status IN ('pending','confirmed')
+             AND start_at < ? AND end_at > ?",
+            [$shopId, $id, $end, $start]
+        )->fetchColumn();
+        if (!$busy) {
+            return (int)$id;
+        }
+    }
+    return null;
+}
+
+const BANKS = [
+    '970436' => 'Vietcombank', '970415' => 'VietinBank', '970418' => 'BIDV', '970405' => 'Agribank',
+    '970407' => 'Techcombank', '970422' => 'MB Bank', '970416' => 'ACB', '970432' => 'VPBank',
+    '970423' => 'TPBank', '970403' => 'Sacombank', '970441' => 'VIB', '970437' => 'HDBank',
+    '970443' => 'SHB', '970448' => 'OCB', '970426' => 'MSB', '970440' => 'SeABank',
+    '970431' => 'Eximbank', '970449' => 'LPBank', '970428' => 'Nam A Bank', '970409' => 'Bac A Bank',
+];
+
+function vietqr_url(array $shop, int $amount, string $info): ?string
+{
+    if (empty($shop['bank_bin']) || empty($shop['bank_account'])) {
+        return null;
+    }
+    return 'https://img.vietqr.io/image/' . rawurlencode($shop['bank_bin']) . '-' . rawurlencode($shop['bank_account'])
+        . '-compact2.png?' . http_build_query([
+            'amount' => $amount,
+            'addInfo' => $info,
+            'accountName' => $shop['bank_holder'] ?? '',
+        ]);
+}
+
+function zalo_link(string $phone): string
+{
+    return 'https://zalo.me/' . rawurlencode($phone);
+}
+
+function slugify(string $s): string
+{
+    $map = [
+        'a' => 'àáạảãâầấậẩẫăằắặẳẵ', 'e' => 'èéẹẻẽêềếệểễ', 'i' => 'ìíịỉĩ',
+        'o' => 'òóọỏõôồốộổỗơờớợởỡ', 'u' => 'ùúụủũưừứựửữ', 'y' => 'ỳýỵỷỹ', 'd' => 'đ',
+    ];
+    $s = mb_strtolower($s);
+    foreach ($map as $ascii => $chars) {
+        $s = str_replace(mb_str_split($chars), $ascii, $s);
+    }
+    $s = trim(preg_replace('/[^a-z0-9]+/', '-', $s), '-');
+    return substr($s, 0, 60) ?: 'quan';
+}
+
+// ---------- Bàn / ghế và QR gọi món (v0.3) ----------
+function uses_seats(?array $shop = null): bool
+{
+    return feature('tables', $shop) || feature('qr', $shop);
+}
+
+function seat_word(?array $shop = null): string
+{
+    return industry($shop)['seat'] ?? 'Bàn';
+}
+
+function qr_sig(int $shopId, string $table): string
+{
+    return substr(hash_hmac('sha256', $shopId . '|' . $table, setting('app_secret', DB_PASS)), 0, 12);
+}
+
+function menu_url(array $shop, string $table): string
+{
+    $q = ['s' => $shop['slug']];
+    if ($table !== '') {
+        $q['t'] = $table;
+        $q['k'] = qr_sig((int)$shop['id'], $table);
+    }
+    return base_url() . 'menu.php?' . http_build_query($q);
+}
+
+function next_order_code(int $sid): string
+{
+    $n = (int)q('SELECT COUNT(*) FROM orders WHERE shop_id = ?', [$sid])->fetchColumn() + 1;
+    return 'HD' . str_pad((string)$n, 5, '0', STR_PAD_LEFT);
+}
+
+/** Tính lại tạm tính, tổng tiền từ các dòng món. */
+function recalc_order(int $oid): void
+{
+    $sub = (int)q('SELECT COALESCE(SUM(amount),0) FROM order_items WHERE order_id = ?', [$oid])->fetchColumn();
+    q('UPDATE orders SET subtotal = ?, discount = LEAST(discount, ?), total = ? - LEAST(discount, ?), updated_at = NOW() WHERE id = ?',
+        [$sub, $sub, $sub, $sub, $oid]);
+}
+
+/** Đơn chưa thanh toán đang mở của một bàn (trong 12 giờ). */
+function open_order_for_table(int $sid, string $table): ?array
+{
+    if ($table === '') {
+        return null;
+    }
+    return q(
+        "SELECT * FROM orders WHERE shop_id = ? AND table_no = ? AND status = 'unpaid' AND created_at >= NOW() - INTERVAL 12 HOUR ORDER BY id DESC LIMIT 1",
+        [$sid, $table]
+    )->fetch() ?: null;
+}
+
+/**
+ * Thêm món vào đơn đang mở của bàn, hoặc tạo đơn mới.
+ * $lines: [[product_id, name, price, qty, note], ...]
+ */
+function add_to_table_order(int $sid, string $table, array $lines, string $source, ?int $customerId, ?string $note, bool $markNew): array
+{
+    db()->beginTransaction();
+    $o = $table !== '' ? open_order_for_table($sid, $table) : null;
+    if (!$o) {
+        q(
+            "INSERT INTO orders (shop_id, code, customer_id, table_no, source, subtotal, discount, total, payment_method, status, note, token, updated_at)
+             VALUES (?,?,?,?,?,0,0,0,'cash','unpaid',?,?,NOW())",
+            [$sid, next_order_code($sid), $customerId, $table !== '' ? $table : null, $source, $note, bin2hex(random_bytes(16))]
+        );
+        $oid = (int)db()->lastInsertId();
+    } else {
+        $oid = (int)$o['id'];
+        if ($customerId && !$o['customer_id']) {
+            q('UPDATE orders SET customer_id = ? WHERE id = ?', [$customerId, $oid]);
+        }
+        if ($note) {
+            q('UPDATE orders SET note = CONCAT_WS(" | ", note, ?) WHERE id = ?', [$note, $oid]);
+        }
+    }
+    foreach ($lines as [$pid, $name, $price, $qty, $itemNote]) {
+        q('INSERT INTO order_items (order_id, product_id, name, price, qty, amount, is_new, note) VALUES (?,?,?,?,?,?,?,?)',
+            [$oid, $pid, $name, $price, $qty, $price * $qty, $markNew ? 1 : 0, $itemNote ?: null]);
+    }
+    recalc_order($oid);
+    db()->commit();
+    return q('SELECT * FROM orders WHERE id = ?', [$oid])->fetch();
+}
+
+// ---------- Ảnh dịch vụ / món (v0.4) ----------
+/** Đường dẫn ảnh để hiển thị, hoặc null nếu chưa có ảnh. */
+function product_img(?string $image): ?string
+{
+    if (!$image) {
+        return null;
+    }
+    if (str_starts_with($image, 'preset:')) {
+        $k = substr($image, 7);
+        return isset(PRESETS[$k]) ? 'assets/presets/' . $k . '.jpg' : null;
+    }
+    return preg_match('#^uploads/(\d+)/([a-f0-9]{20})\.jpg$#', $image, $m) ? 'img.php?f=' . $m[1] . '/' . $m[2] : null;
+}
+
+/** Tìm ảnh có sẵn phù hợp theo tên dịch vụ / món. */
+function guess_preset(string $name, string $industry): ?string
+{
+    $n = mb_strtolower($name);
+    $keys = PRESET_KEYWORDS;
+    uksort($keys, fn($a, $b) => mb_strlen($b) <=> mb_strlen($a));
+    $groups = INDUSTRY_PRESET_GROUPS[$industry] ?? [];
+    $fallback = null;
+    foreach ($keys as $kw => $preset) {
+        if (preg_match('/(^|[^\p{L}])' . preg_quote($kw, '/') . '($|[^\p{L}])/u', $n)) {
+            $g = explode('-', $preset)[0];
+            if (in_array($g, $groups, true)) {
+                return 'preset:' . $preset;
+            }
+            $fallback = $fallback ?? 'preset:' . $preset;
+        }
+    }
+    return $fallback;
+}
+
+function delete_upload(?string $image): void
+{
+    if ($image && !str_starts_with($image, 'preset:') && product_img($image)) {
+        @unlink(DATA_DIR . '/' . $image);
+        @unlink(APP_ROOT . '/' . $image);
+    }
+}
+
+/**
+ * Lưu ảnh tải lên: chỉ JPG/PNG/WebP, tối đa IMG_MAX_BYTES, thu nhỏ còn IMG_MAX_SIDE px, lưu thành JPG.
+ * Trả về [đường dẫn, null] hoặc [null, thông báo lỗi].
+ */
+function save_upload(array $file, int $shopId): array
+{
+    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+        return [null, null];
+    }
+    if ($file['error'] === UPLOAD_ERR_INI_SIZE || $file['error'] === UPLOAD_ERR_FORM_SIZE || $file['size'] > IMG_MAX_BYTES) {
+        return [null, 'Ảnh quá lớn. Tối đa ' . (IMG_MAX_BYTES / 1024 / 1024) . ' MB.'];
+    }
+    if ($file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) {
+        return [null, 'Tải ảnh lên không thành công, vui lòng thử lại.'];
+    }
+    if (!function_exists('imagecreatetruecolor')) {
+        return [null, 'Máy chủ chưa bật thư viện xử lý ảnh (GD). Vui lòng dùng ảnh có sẵn.'];
+    }
+    $info = @getimagesize($file['tmp_name']);
+    $types = [IMAGETYPE_JPEG => 'imagecreatefromjpeg', IMAGETYPE_PNG => 'imagecreatefrompng'];
+    if (defined('IMAGETYPE_WEBP') && function_exists('imagecreatefromwebp')) {
+        $types[IMAGETYPE_WEBP] = 'imagecreatefromwebp';
+    }
+    if (!$info || !isset($types[$info[2]])) {
+        return [null, 'Chỉ nhận ảnh JPG, PNG hoặc WebP.'];
+    }
+    [$w, $h] = $info;
+    if ($w < 50 || $h < 50 || $w * $h > 40000000) {
+        return [null, 'Kích thước ảnh không phù hợp (tối thiểu 50px, tối đa 40 megapixel).'];
+    }
+    $src = @$types[$info[2]]($file['tmp_name']);
+    if (!$src) {
+        return [null, 'Không đọc được ảnh, vui lòng chọn ảnh khác.'];
+    }
+    $scale = min(1, IMG_MAX_SIDE / max($w, $h));
+    $nw = max(1, (int)round($w * $scale));
+    $nh = max(1, (int)round($h * $scale));
+    $dst = imagecreatetruecolor($nw, $nh);
+    imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255)); // nền trắng cho ảnh PNG trong suốt
+    imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
+    $dir = DATA_DIR . '/uploads/' . $shopId;
+    ensure_data_dir();
+    if (!is_dir($dir) && !@mkdir($dir, 0755, true)) {
+        return [null, 'Không tạo được thư mục lưu ảnh. Kiểm tra quyền ghi thư mục uploads.'];
+    }
+    $rel = 'uploads/' . $shopId . '/' . bin2hex(random_bytes(10)) . '.jpg';
+    $ok = imagejpeg($dst, DATA_DIR . '/' . $rel, 82);
+    imagedestroy($src);
+    imagedestroy($dst);
+    return $ok ? [$rel, null] : [null, 'Không lưu được ảnh.'];
+}
+
+/** Ảnh dạng thẻ <img>, hoặc ô màu có chữ cái đầu khi chưa có ảnh. */
+function product_thumb(array $p, string $class = 'thumb'): string
+{
+    $src = product_img($p['image'] ?? null);
+    if ($src) {
+        return '<img class="' . $class . '" src="' . h($src) . '" alt="" loading="lazy">';
+    }
+    return '<span class="' . $class . ' noimg">' . h(mb_strtoupper(mb_substr($p['name'], 0, 1))) . '</span>';
+}

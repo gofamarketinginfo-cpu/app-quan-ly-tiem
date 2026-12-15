@@ -1,0 +1,10 @@
+Options -Indexes
+<Files "config.php">
+  Require all denied
+</Files>
+# Chặn truy cập thư mục .git và các file cấu hình dev (khi deploy từ GitHub)
+RedirectMatch 404 /\.git
+RedirectMatch 404 /\.github
+<FilesMatch "^(\.gitignore|README\.md|DEPLOY.*\.md)$">
+  Require all denied
+</FilesMatch>

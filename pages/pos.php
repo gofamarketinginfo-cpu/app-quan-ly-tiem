@@ -1,0 +1,187 @@
+<?php
+$user = require_login();
+$sid = sid();
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $items = json_decode((string)post('items'), true);
+    $lines = [];
+    $subtotal = 0;
+    if (is_array($items)) {
+        foreach ($items as $it) {
+            $pid = (int)($it['id'] ?? 0);
+            $qty = max(1, min(999, (int)($it['qty'] ?? 1)));
+            $p = q('SELECT id, name, price FROM products WHERE id = ? AND shop_id = ?', [$pid, $sid])->fetch();
+            if ($p) {
+                $amount = (int)$p['price'] * $qty;
+                $lines[] = [$p['id'], $p['name'], (int)$p['price'], $qty, $amount];
+                $subtotal += $amount;
+            }
+        }
+    }
+    if (!$lines) {
+        flash('Hóa đơn chưa có dịch vụ/món nào.', 'err');
+        redirect(url('pos'));
+    }
+    $discount = min($subtotal, (int)preg_replace('/\D/', '', (string)post('discount')));
+    $total = $subtotal - $discount;
+    $method = post('payment_method') === 'transfer' ? 'transfer' : 'cash';
+    $status = post('paid') === '1' ? 'paid' : 'unpaid';
+    $tableNo = uses_seats() ? mb_substr(post('table_no'), 0, 20) : '';
+
+    $customerId = null;
+    $phone = normalize_phone(post('customer_phone'));
+    if ($phone !== '') {
+        if (!valid_phone($phone)) {
+            flash('Số điện thoại khách không hợp lệ.', 'err');
+            redirect(url('pos'));
+        }
+        $customerId = find_or_create_customer($sid, post('customer_name'), $phone);
+    }
+
+    $lines5 = array_map(fn($l) => [$l[0], $l[1], $l[2], $l[3], null], $lines);
+    $existing = $tableNo !== '' ? open_order_for_table($sid, $tableNo) : null;
+    if ($tableNo !== '') {
+        // Bàn/ghế đang có đơn chưa thanh toán: thêm món vào đơn đó
+        $o = add_to_table_order($sid, $tableNo, $lines5, 'pos', $customerId, post('note') ?: null, false);
+        $oid = (int)$o['id'];
+        $code = $o['code'];
+        q('UPDATE orders SET user_id = COALESCE(user_id, ?), payment_method = ? WHERE id = ?', [$user['id'], $method, $oid]);
+        if ($discount) {
+            q('UPDATE orders SET total = subtotal - LEAST(subtotal, discount + ?), discount = LEAST(subtotal, discount + ?) WHERE id = ?', [$discount, $discount, $oid]);
+        }
+        if ($status === 'paid') {
+            q("UPDATE orders SET status = 'paid' WHERE id = ?", [$oid]);
+            q('UPDATE order_items SET is_new = 0 WHERE order_id = ?', [$oid]);
+        }
+        if ($existing) {
+            flash('Đã thêm vào đơn đang mở của ' . seat_word() . ' ' . $tableNo . '.');
+            redirect(url('order', ['id' => $oid]));
+        }
+    } else {
+        db()->beginTransaction();
+        $code = next_order_code($sid);
+        q(
+            'INSERT INTO orders (shop_id, code, customer_id, user_id, table_no, subtotal, discount, total, payment_method, status, note, token)
+             VALUES (?,?,?,?,NULL,?,?,?,?,?,?,?)',
+            [$sid, $code, $customerId, $user['id'], $subtotal, $discount, $total, $method, $status, post('note') ?: null, bin2hex(random_bytes(16))]
+        );
+        $oid = (int)db()->lastInsertId();
+        foreach ($lines as [$pid, $name, $price, $qty, $amount]) {
+            q('INSERT INTO order_items (order_id, product_id, name, price, qty, amount) VALUES (?,?,?,?,?,?)', [$oid, $pid, $name, $price, $qty, $amount]);
+        }
+        db()->commit();
+    }
+    if (!empty($_POST['booking_id'])) {
+        q("UPDATE bookings SET status = 'done' WHERE id = ? AND shop_id = ?", [(int)$_POST['booking_id'], $sid]);
+    }
+    flash('Đã tạo hóa đơn ' . $code . '.');
+    redirect(url('order', ['id' => $oid]));
+}
+
+$products = q('SELECT id, name, price, category, image FROM products WHERE shop_id = ? AND active = 1 ORDER BY category, name', [$sid])->fetchAll();
+// Tạo hóa đơn từ lịch hẹn
+$prefill = null;
+if (!empty($_GET['booking'])) {
+    $prefill = q(
+        'SELECT b.id, b.product_id, c.name, c.phone FROM bookings b JOIN customers c ON c.id = b.customer_id WHERE b.id = ? AND b.shop_id = ?',
+        [(int)$_GET['booking'], $sid]
+    )->fetch() ?: null;
+}
+$ind = industry();
+$tableCount = (int)current_shop()['table_count'];
+$seats = uses_seats() && $tableCount > 0;
+$busyTables = $seats ? q(
+    "SELECT table_no FROM orders WHERE shop_id = ? AND status = 'unpaid' AND table_no IS NOT NULL AND created_at >= NOW() - INTERVAL 1 DAY",
+    [$sid]
+)->fetchAll(PDO::FETCH_COLUMN) : [];
+$preTable = (string)($_GET['table'] ?? '');
+layout_start('Bán hàng');
+?>
+<h1>Tạo hóa đơn</h1>
+<?php if (!$products): ?>
+  <div class="flash err">Chưa có dịch vụ/món. <a href="<?= url('products') ?>">Thêm ngay</a>.</div>
+<?php endif; ?>
+<div class="pos">
+  <div class="pos-items">
+    <input id="search" placeholder="Tìm dịch vụ / món..." autocomplete="off">
+    <div class="tiles">
+      <?php foreach ($products as $p): ?>
+        <button type="button" class="tile" data-id="<?= $p['id'] ?>" data-name="<?= h($p['name']) ?>" data-price="<?= (int)$p['price'] ?>">
+          <?= product_thumb($p, 'tileimg') ?><span><?= h($p['name']) ?></span><b><?= money($p['price']) ?></b>
+        </button>
+      <?php endforeach; ?>
+    </div>
+  </div>
+  <form method="post" class="card pos-cart" id="cartForm">
+    <?= csrf_field() ?>
+    <input type="hidden" name="items" id="items">
+    <?php if ($prefill): ?><input type="hidden" name="booking_id" value="<?= $prefill['id'] ?>"><?php endif; ?>
+    <?php if ($seats): ?>
+    <label><?= h(seat_word()) ?>
+      <select name="table_no"><option value=""><?= $ind['tables'] ? 'Mang về / Không chọn bàn' : 'Không chọn' ?></option>
+        <?php for ($i = 1; $i <= $tableCount; $i++): $tn = (string)$i; ?>
+          <option value="<?= $tn ?>" <?= $preTable === $tn ? 'selected' : '' ?>><?= h(seat_word()) ?> <?= $tn ?><?= in_array($tn, $busyTables, true) ? ' (đang có khách)' : '' ?></option>
+        <?php endfor; ?>
+      </select>
+    </label>
+    <?php endif; ?>
+    <div id="cart"><p class="muted">Bấm vào dịch vụ/món để thêm.</p></div>
+    <div class="sum"><span>Tạm tính</span><b id="subtotal">0 đ</b></div>
+    <label>Giảm giá (đ)<input name="discount" id="discount" inputmode="numeric" value="0"></label>
+    <div class="sum big"><span>Tổng cộng</span><b id="total">0 đ</b></div>
+    <label>SĐT khách (để tích lũy lịch sử)<input name="customer_phone" inputmode="tel" value="<?= h($prefill['phone'] ?? '') ?>"></label>
+    <label>Tên khách<input name="customer_name" value="<?= h($prefill['name'] ?? '') ?>"></label>
+    <label>Thanh toán
+      <select name="payment_method"><option value="cash">Tiền mặt</option><option value="transfer">Chuyển khoản (QR)</option></select>
+    </label>
+    <label>Trạng thái
+      <select name="paid"><?php if ($ind['tables']): ?><option value="0">Chưa thanh toán (khách đang dùng)</option><option value="1">Đã thanh toán</option><?php else: ?><option value="1">Đã thanh toán</option><option value="0">Chưa thanh toán</option><?php endif; ?></select>
+    </label>
+    <label>Ghi chú<input name="note"></label>
+    <button class="btn full">Lưu hóa đơn</button>
+  </form>
+</div>
+<script>
+(function () {
+  var cart = {};
+  var fmt = function (n) { return n.toLocaleString('vi-VN') + ' đ'; };
+  var esc = function (s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; };
+  function render() {
+    var el = document.getElementById('cart'), sub = 0, html = '';
+    Object.keys(cart).forEach(function (id) {
+      var it = cart[id]; sub += it.price * it.qty;
+      html += '<div class="line"><span>' + esc(it.name) + '</span>' +
+        '<span class="qty"><button type="button" data-d="-1" data-id="' + id + '">−</button>' + it.qty +
+        '<button type="button" data-d="1" data-id="' + id + '">+</button></span><b>' + fmt(it.price * it.qty) + '</b></div>';
+    });
+    el.innerHTML = html || '<p class="muted">Bấm vào dịch vụ/món để thêm.</p>';
+    var disc = parseInt((document.getElementById('discount').value || '0').replace(/\D/g, ''), 10) || 0;
+    document.getElementById('subtotal').textContent = fmt(sub);
+    document.getElementById('total').textContent = fmt(Math.max(0, sub - disc));
+    document.getElementById('items').value = JSON.stringify(Object.keys(cart).map(function (id) { return {id: +id, qty: cart[id].qty}; }));
+  }
+  function add(id, name, price) {
+    if (!cart[id]) cart[id] = {name: name, price: price, qty: 0};
+    cart[id].qty++; render();
+  }
+  document.querySelectorAll('.tile').forEach(function (b) {
+    b.addEventListener('click', function () { add(b.dataset.id, b.dataset.name, +b.dataset.price); });
+  });
+  document.getElementById('cart').addEventListener('click', function (e) {
+    var t = e.target; if (!t.dataset.id) return;
+    cart[t.dataset.id].qty += +t.dataset.d;
+    if (cart[t.dataset.id].qty <= 0) delete cart[t.dataset.id];
+    render();
+  });
+  document.getElementById('discount').addEventListener('input', render);
+  document.getElementById('search').addEventListener('input', function () {
+    var s = this.value.toLowerCase();
+    document.querySelectorAll('.tile').forEach(function (b) { b.style.display = b.dataset.name.toLowerCase().indexOf(s) >= 0 ? '' : 'none'; });
+  });
+  <?php if ($prefill && $prefill['product_id']):
+      foreach ($products as $p) if ($p['id'] == $prefill['product_id']): ?>
+  add('<?= (int)$p['id'] ?>', <?= json_encode($p['name']) ?>, <?= (int)$p['price'] ?>);
+  <?php endif; endif; ?>
+})();
+</script>
+<?php layout_end();

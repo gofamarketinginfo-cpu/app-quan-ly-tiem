@@ -1,0 +1,5 @@
+# Dữ liệu riêng của từng máy chủ: KHÔNG đưa lên GitHub
+config.php
+qlq-data/
+uploads/*/
+*.zip

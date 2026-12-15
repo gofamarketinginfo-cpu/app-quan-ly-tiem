@@ -1,0 +1,14 @@
+<?php
+require __DIR__ . '/inc/bootstrap.php';
+check_schema();
+$t = (string)($_GET['t'] ?? '');
+$o = preg_match('/^[a-f0-9]{32}$/', $t) ? q('SELECT * FROM orders WHERE token = ?', [$t])->fetch() : false;
+if (!$o) {
+    http_response_code(404);
+    exit('Không tìm thấy hóa đơn.');
+}
+?><!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>Hóa đơn <?= h($o['code']) ?></title>
+<link rel="stylesheet" href="assets/style.css?v=<?= APP_VERSION ?>"></head>
+<body><main class="wrap narrow"><?php require __DIR__ . '/inc/invoice_body.php'; ?></main></body></html>

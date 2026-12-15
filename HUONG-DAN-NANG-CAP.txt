@@ -1,0 +1,37 @@
+HƯỚNG DẪN NÂNG CẤP LÊN BẢN 0.5.0
+(dùng cho hệ thống ĐÃ CÀI bản 0.1.0 đến 0.4.0. Dữ liệu các tiệm được giữ nguyên)
+==========================================================================
+
+QUAN TRỌNG TRƯỚC KHI LÀM
+  - KHÔNG xóa, KHÔNG sửa file config.php.
+  - KHÔNG xóa thư mục uploads (nơi lưu ảnh các tiệm tự tải lên).
+  - Nên sao lưu: hPanel > Databases > phpMyAdmin > chọn database > Export > Go.
+
+Bước 1. Xóa 3 thư mục cũ (để tránh lỗi 500)
+  - hPanel > Files > File Manager > mở public_html/app (thư mục có index.php và config.php).
+  - Chọn 3 thư mục: assets, inc, pages > Delete.
+    (Chỉ 3 thư mục này. Không xóa uploads, không xóa config.php.)
+
+Bước 2. Tải lên và giải nén
+  - Upload file quan-ly-quan-v0.5.0.zip vào đúng thư mục đó.
+  - Chuột phải file zip > Extract > để trống ô thư mục > nếu hỏi ghi đè chọn Replace.
+  - Kiểm tra: có lại assets, inc, pages; có thêm thư mục uploads; vẫn còn config.php.
+
+Bước 3. Mở trang web
+  - Từ bản 0.5.0 database TỰ nâng cấp: chỉ cần mở https://app.gofabooking.com là xong.
+  - config.php và ảnh được tự chép sang public_html/qlq-data. KHÔNG xóa thư mục qlq-data.
+  - (upgrade.php vẫn còn để dự phòng nếu có lỗi.)
+
+Bước 4. Dọn dẹp
+  - Xóa upgrade.php, install.php và file zip.
+
+Bước 5. Dùng tính năng ảnh
+  - Đăng nhập tiệm > mục Dịch vụ (hoặc Thực đơn) > bấm "Tự gắn ảnh có sẵn" để gắn ảnh
+    minh họa cho các mục chưa có ảnh.
+  - Muốn đổi ảnh: bấm Sửa > chọn ảnh có sẵn theo nhóm, hoặc "Tải ảnh từ máy / điện thoại"
+    (JPG, PNG, WebP, tối đa 3 MB; hệ thống tự thu nhỏ còn 800px để trang tải nhanh).
+  - Có thể ghi thêm "Mô tả ngắn". Ảnh và mô tả hiện ở màn hình bán hàng, menu QR và trang đặt lịch.
+
+Muốn tự động cập nhật qua GitHub (không cần zip nữa)? Đọc HUONG-DAN-GITHUB.txt.
+
+Gặp lỗi? Chụp màn hình toàn bộ trang lỗi (kèm thanh địa chỉ) và gửi lại.

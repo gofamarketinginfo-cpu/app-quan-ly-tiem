@@ -1,0 +1,94 @@
+<?php
+require_login();
+$shop = current_shop();
+$sid = sid();
+$today = q(
+    "SELECT COUNT(*) n, COALESCE(SUM(total),0) s FROM orders WHERE shop_id = ? AND status = 'paid' AND DATE(created_at) = CURDATE()",
+    [$sid]
+)->fetch();
+$month = q(
+    "SELECT COALESCE(SUM(total),0) FROM orders WHERE shop_id = ? AND status = 'paid' AND created_at >= DATE_FORMAT(NOW(), '%Y-%m-01')",
+    [$sid]
+)->fetchColumn();
+$bookings = q(
+    "SELECT b.*, c.name cname, c.phone cphone, p.name pname, u.name sname
+     FROM bookings b JOIN customers c ON c.id = b.customer_id
+     LEFT JOIN products p ON p.id = b.product_id LEFT JOIN users u ON u.id = b.staff_id
+     WHERE b.shop_id = ? AND DATE(b.start_at) = CURDATE() AND b.status <> 'cancelled' ORDER BY b.start_at",
+    [$sid]
+)->fetchAll();
+$pending = (int)q("SELECT COUNT(*) FROM bookings WHERE shop_id = ? AND status = 'pending' AND start_at >= NOW()", [$sid])->fetchColumn();
+$ind = industry($shop);
+$seats = uses_seats($shop) && $shop['table_count'] > 0;
+$word = seat_word($shop);
+$openTables = $seats ? q(
+    "SELECT id, table_no, total, created_at FROM orders WHERE shop_id = ? AND status = 'unpaid' AND table_no IS NOT NULL
+     AND created_at >= NOW() - INTERVAL 1 DAY ORDER BY created_at",
+    [$sid]
+)->fetchAll() : [];
+$bookLink = base_url() . 'book.php?s=' . urlencode($shop['slug']);
+$needSetup = q('SELECT COUNT(*) FROM products WHERE shop_id = ?', [$sid])->fetchColumn() == 0;
+
+layout_start('Tổng quan');
+?>
+<h1>Tổng quan hôm nay</h1>
+<?php if ($needSetup): ?>
+  <div class="card hint">
+    <b>Bắt đầu trong 3 bước:</b>
+    <ol>
+      <li><a href="<?= url('products') ?>">Thêm <?= h(mb_strtolower($ind['item'])) ?></a> và giá.</li>
+      <li><a href="<?= url('settings') ?>">Cài tài khoản ngân hàng</a> để hóa đơn có mã QR chuyển khoản.</li>
+      <?php if ($ind['booking']): ?><li>Gửi link đặt lịch bên dưới cho khách qua Zalo, Facebook.</li><?php endif; ?>
+    </ol>
+  </div>
+<?php endif; ?>
+<div class="stats">
+  <div class="stat"><span>Doanh thu hôm nay</span><b><?= money($today['s']) ?></b></div>
+  <div class="stat"><span>Hóa đơn hôm nay</span><b><?= (int)$today['n'] ?></b></div>
+  <div class="stat"><span>Doanh thu tháng này</span><b><?= money($month) ?></b></div>
+  <?php if ($ind['booking']): ?><div class="stat"><span>Lịch chờ xác nhận</span><b><?= $pending ?></b></div><?php endif; ?>
+  <?php if ($seats): ?><div class="stat"><span><?= h($word) ?> đang có khách</span><b><?= count($openTables) ?>/<?= (int)$shop['table_count'] ?></b></div><?php endif; ?>
+</div>
+
+<div class="actions">
+  <a class="btn" href="<?= url('pos') ?>">+ Tạo hóa đơn</a>
+  <?php if ($ind['booking']): ?><a class="btn alt" href="<?= url('bookings', ['new' => 1]) ?>">+ Thêm lịch hẹn</a><?php endif; ?>
+</div>
+
+<?php if ($seats):
+    $byTable = [];
+    foreach ($openTables as $t) { $byTable[$t['table_no']][] = $t; } ?>
+<h2>Sơ đồ <?= h(mb_strtolower($word)) ?></h2>
+<div class="tables">
+  <?php for ($i = 1; $i <= (int)$shop['table_count']; $i++): $k = (string)$i; $busy = $byTable[$k] ?? []; ?>
+    <a class="tbl-box <?= $busy ? 'busy' : '' ?>" href="<?= $busy ? url('order', ['id' => end($busy)['id']]) : url('pos', ['table' => $k]) ?>">
+      <b><?= h($word) ?> <?= $i ?></b>
+      <span><?= $busy ? money(array_sum(array_column($busy, 'total'))) : 'Trống' ?></span>
+    </a>
+  <?php endfor; ?>
+</div>
+<p class="muted">Bấm <?= h(mb_strtolower($word)) ?> trống để tạo đơn. Bấm <?= h(mb_strtolower($word)) ?> có khách để xem, sửa đơn và thu tiền.</p>
+<?php endif; ?>
+
+<?php if ($ind['booking'] && $shop['booking_enabled']): ?>
+<div class="card">
+  <b>Link đặt lịch online của quán</b>
+  <div class="copy"><input readonly value="<?= h($bookLink) ?>" onclick="this.select()"><a class="btn small" target="_blank" href="<?= h($bookLink) ?>">Mở</a></div>
+  <p class="muted">Gửi link này cho khách hoặc gắn vào Zalo OA, Facebook, Google Maps.</p>
+</div>
+<?php endif; ?>
+
+<?php if ($ind['booking']): ?>
+<h2>Lịch hẹn hôm nay (<?= count($bookings) ?>)</h2>
+<?php if (!$bookings): ?><p class="muted">Chưa có lịch hẹn nào hôm nay.</p><?php endif; ?>
+<div class="list">
+<?php foreach ($bookings as $b): ?>
+  <div class="row">
+    <b><?= date('H:i', strtotime($b['start_at'])) ?></b>
+    <span><?= h($b['cname']) ?> · <?= h($b['pname'] ?? '') ?><?= $b['sname'] ? ' · ' . h($b['sname']) : '' ?></span>
+    <span class="tag <?= h($b['status']) ?>"><?= h(booking_status_label($b['status'])) ?></span>
+  </div>
+<?php endforeach; ?>
+</div>
+<?php endif; ?>
+<?php layout_end();

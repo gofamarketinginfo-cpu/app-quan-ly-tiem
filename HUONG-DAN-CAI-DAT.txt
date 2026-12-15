@@ -1,0 +1,36 @@
+HƯỚNG DẪN CÀI ĐẶT LÊN HOSTINGER (cài MỚI bản 0.5.0)
+Đã cài bản cũ (0.1.0 đến 0.3.0)? Đọc file HUONG-DAN-NANG-CAP.txt thay cho file này.
+===========================================
+
+Bước 1. Tạo database
+  - Vào hPanel > Websites > chọn website > Databases > Management.
+  - Tạo database mới: ghi lại TÊN DATABASE, TÊN NGƯỜI DÙNG và MẬT KHẨU
+    (Hostinger tự thêm tiền tố dạng u123456789_ vào tên).
+
+Bước 2. Tải file lên
+  - Vào hPanel > Files > File Manager > mở thư mục public_html
+    (hoặc một thư mục con, ví dụ public_html/app nếu muốn chạy ở tenmien.com/app).
+  - Bấm Upload, chọn file quan-ly-quan-v0.5.0.zip.
+  - Bấm chuột phải vào file zip > Extract, giải nén vào đúng thư mục đó.
+  - Kiểm tra: trong thư mục phải thấy index.php, install.php, book.php, các thư mục inc, pages, assets.
+
+Bước 3. Chạy trình cài đặt
+  - Mở trình duyệt: https://tenmien-cua-ban.com/install.php
+  - Máy chủ database: để "localhost".
+  - Nhập tên database, tên người dùng, mật khẩu ở Bước 1.
+  - Tạo tài khoản quản trị cho bạn (tên đăng nhập + mật khẩu từ 8 ký tự) > bấm Cài đặt.
+  - Sau khi báo thành công, xóa file install.php và upgrade.php trong File Manager.
+
+Bước 4. Bật HTTPS
+  - hPanel > Security > SSL: đảm bảo SSL đang bật cho tên miền.
+
+Bước 5. Dùng thử
+  - Trang quản trị: https://tenmien-cua-ban.com/admin.php
+  - Trang chủ cho khách: https://tenmien-cua-ban.com/ > Đăng ký tiệm miễn phí.
+  - Thêm dịch vụ/món, vào Cài đặt nhập tài khoản ngân hàng để hóa đơn có mã QR.
+  - Lấy "Link đặt lịch online" ở trang Tổng quan gửi cho khách.
+
+Gói Free hiện tại: 1 chi nhánh, tối đa 3 người dùng, 100 dịch vụ/món,
+300 lịch hẹn/tháng, báo cáo doanh thu 30 ngày.
+
+Gặp lỗi? Chụp màn hình lỗi và gửi lại để được hỗ trợ.

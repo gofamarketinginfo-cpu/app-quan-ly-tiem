@@ -1,0 +1,158 @@
+<?php
+require __DIR__ . '/inc/bootstrap.php';
+check_schema();
+
+$slug = (string)($_GET['s'] ?? $_POST['s'] ?? '');
+$shop = q('SELECT * FROM shops WHERE slug = ?', [$slug])->fetch();
+if (!$shop || !$shop['booking_enabled'] || $shop['status'] !== 'active' || !feature('booking', $shop)) {
+    http_response_code(404);
+    exit('Không tìm thấy trang đặt lịch.');
+}
+$sid = (int)$shop['id'];
+$services = q('SELECT id, name, price, duration_min, image, description FROM products WHERE shop_id = ? AND active = 1 AND is_service = 1 ORDER BY category, name', [$sid])->fetchAll();
+$staffList = q('SELECT id, name FROM users WHERE shop_id = ? AND active = 1 AND bookable = 1 ORDER BY name', [$sid])->fetchAll();
+$serviceById = array_column($services, null, 'id');
+$staffIds = array_map('intval', array_column($staffList, 'id'));
+
+function valid_date(string $d): bool
+{
+    return (bool)preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) && $d >= date('Y-m-d') && $d <= date('Y-m-d', strtotime('+60 days'));
+}
+
+// API lấy khung giờ trống
+if (isset($_GET['slots'])) {
+    header('Content-Type: application/json; charset=utf-8');
+    $date = (string)($_GET['date'] ?? '');
+    $pid = (int)($_GET['product'] ?? 0);
+    $staff = (int)($_GET['staff'] ?? 0);
+    if (!valid_date($date) || !isset($serviceById[$pid])) {
+        echo '[]';
+        exit;
+    }
+    echo json_encode(free_slots($shop, $date, (int)$serviceById[$pid]['duration_min'], in_array($staff, $staffIds, true) ? $staff : null));
+    exit;
+}
+
+$error = '';
+$done = null;
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_check();
+    $name = post('name');
+    $phone = normalize_phone(post('phone'));
+    $pid = (int)post('product_id', 0);
+    $staff = (int)post('staff_id', 0);
+    $staff = in_array($staff, $staffIds, true) ? $staff : null;
+    $date = post('date');
+    $time = post('time');
+    $_SESSION['book_count'] = array_filter($_SESSION['book_count'] ?? [], fn($t) => $t > time() - 3600);
+
+    if (post('website') !== '') {
+        $error = 'Yêu cầu không hợp lệ.'; // bẫy bot
+    } elseif (count($_SESSION['book_count']) >= 5) {
+        $error = 'Bạn đã đặt quá nhiều lịch. Vui lòng gọi trực tiếp cho quán.';
+    } elseif (mb_strlen($name) < 2 || !valid_phone($phone)) {
+        $error = 'Vui lòng nhập họ tên và số điện thoại hợp lệ.';
+    } elseif (!isset($serviceById[$pid]) || !valid_date($date) || !preg_match('/^\d{2}:\d{2}$/', $time)) {
+        $error = 'Vui lòng chọn dịch vụ, ngày và giờ.';
+    } elseif (bookings_this_month($sid) >= limit_of('bookings_month', $shop)) {
+        $error = 'Quán tạm thời không nhận thêm lịch online. Vui lòng gọi trực tiếp cho quán.';
+    } else {
+        $dur = max((int)$shop['slot_minutes'], (int)$serviceById[$pid]['duration_min']);
+        if (!in_array($time, free_slots($shop, $date, $dur, $staff), true)) {
+            $error = 'Khung giờ này vừa có người đặt. Vui lòng chọn giờ khác.';
+        } else {
+            $start = $date . ' ' . $time . ':00';
+            $end = date('Y-m-d H:i:s', strtotime($start) + $dur * 60);
+            if (!$staff && $staffIds) {
+                $staff = pick_free_staff($sid, $start, $end);
+            }
+            $cid = find_or_create_customer($sid, $name, $phone);
+            q(
+                "INSERT INTO bookings (shop_id, customer_id, staff_id, product_id, start_at, end_at, status, source, note)
+                 VALUES (?,?,?,?,?,?, 'pending', 'web', ?)",
+                [$sid, $cid, $staff, $pid, $start, $end, mb_substr(post('note'), 0, 250) ?: null]
+            );
+            $_SESSION['book_count'][] = time();
+            $done = ['service' => $serviceById[$pid]['name'], 'when' => date('H:i d/m/Y', strtotime($start))];
+        }
+    }
+}
+?><!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Đặt lịch · <?= h($shop['name']) ?></title>
+<link rel="stylesheet" href="assets/style.css?v=<?= APP_VERSION ?>"></head>
+<body><main class="wrap narrow">
+<h1><?= h($shop['name']) ?></h1>
+<?php if ($shop['address']): ?><p class="muted"><?= h($shop['address']) ?></p><?php endif; ?>
+
+<?php if ($done): ?>
+  <div class="card c">
+    <h2>Đặt lịch thành công!</h2>
+    <p><b><?= h($done['service']) ?></b> lúc <b><?= h($done['when']) ?></b></p>
+    <p class="muted">Quán sẽ liên hệ để xác nhận. Cần đổi lịch vui lòng gọi <?= h($shop['phone']) ?>.</p>
+    <?php if ($shop['phone']): ?><a class="btn" href="<?= h(zalo_link($shop['phone'])) ?>">Nhắn Zalo cho quán</a><?php endif; ?>
+  </div>
+<?php elseif (!$services): ?>
+  <p>Quán chưa mở đặt lịch online. Vui lòng gọi <?= h($shop['phone']) ?>.</p>
+<?php else: ?>
+  <?php if ($error): ?><div class="flash err"><?= h($error) ?></div><?php endif; ?>
+  <form method="post" class="card" id="bf">
+    <?= csrf_field() ?>
+    <input type="hidden" name="s" value="<?= h($slug) ?>">
+    <input type="text" name="website" class="hp" tabindex="-1" autocomplete="off">
+    <div class="label">Chọn dịch vụ</div>
+    <input type="hidden" name="product_id" id="product" value="<?= (int)post('product_id') ?: '' ?>">
+    <div class="svclist">
+      <?php foreach ($services as $s): ?>
+        <button type="button" class="svc <?= (int)post('product_id') === (int)$s['id'] ? 'on' : '' ?>" data-id="<?= $s['id'] ?>">
+          <?= product_thumb($s, 'mimg') ?>
+          <span class="minfo"><b><?= h($s['name']) ?></b><?php if ($s['description']): ?><small><?= h($s['description']) ?></small><?php endif; ?>
+            <span><?= money($s['price']) ?><?= $s['duration_min'] ? ' · ' . (int)$s['duration_min'] . ' phút' : '' ?></span></span>
+        </button>
+      <?php endforeach; ?>
+    </div>
+    <?php if (count($staffList) > 1): ?>
+    <label>Nhân viên
+      <select name="staff_id" id="staff"><option value="0">Bất kỳ</option>
+        <?php foreach ($staffList as $s): ?><option value="<?= $s['id'] ?>"><?= h($s['name']) ?></option><?php endforeach; ?>
+      </select>
+    </label>
+    <?php endif; ?>
+    <label>Ngày<input type="date" name="date" id="date" required min="<?= date('Y-m-d') ?>" max="<?= date('Y-m-d', strtotime('+60 days')) ?>" value="<?= h(post('date') ?: date('Y-m-d')) ?>"></label>
+    <div>Giờ</div>
+    <div id="slots" class="slots"><span class="muted">Chọn dịch vụ để xem giờ trống.</span></div>
+    <input type="hidden" name="time" id="time" required>
+    <label>Họ tên<input name="name" required value="<?= h(post('name')) ?>"></label>
+    <label>Số điện thoại<input name="phone" inputmode="tel" required value="<?= h(post('phone')) ?>"></label>
+    <label>Ghi chú<input name="note" value="<?= h(post('note')) ?>"></label>
+    <button class="btn full">Đặt lịch</button>
+  </form>
+  <script>
+  (function () {
+    var p = document.getElementById('product'), d = document.getElementById('date'), st = document.getElementById('staff'),
+        box = document.getElementById('slots'), t = document.getElementById('time');
+    function load() {
+      t.value = '';
+      if (!p.value || !d.value) { box.innerHTML = '<span class="muted">Chọn dịch vụ để xem giờ trống.</span>'; return; }
+      box.innerHTML = '<span class="muted">Đang tải...</span>';
+      var u = 'book.php?s=<?= rawurlencode($slug) ?>&slots=1&product=' + p.value + '&date=' + d.value + '&staff=' + (st ? st.value : 0);
+      fetch(u).then(function (r) { return r.json(); }).then(function (list) {
+        if (!list.length) { box.innerHTML = '<span class="muted">Hết giờ trống ngày này, vui lòng chọn ngày khác.</span>'; return; }
+        box.innerHTML = '';
+        list.forEach(function (h) {
+          var b = document.createElement('button'); b.type = 'button'; b.textContent = h; b.className = 'slot';
+          b.onclick = function () { box.querySelectorAll('.slot').forEach(function (x) { x.classList.remove('on'); }); b.classList.add('on'); t.value = h; };
+          box.appendChild(b);
+        });
+      });
+    }
+    document.querySelectorAll('.svc').forEach(function (b) {
+      b.onclick = function () { document.querySelectorAll('.svc').forEach(function (x) { x.classList.remove('on'); }); b.classList.add('on'); p.value = b.dataset.id; load(); };
+    });
+    d.onchange = load; if (st) st.onchange = load;
+    document.getElementById('bf').onsubmit = function (e) { if (!p.value) { e.preventDefault(); alert('Vui lòng chọn dịch vụ.'); return; } if (!t.value) { e.preventDefault(); alert('Vui lòng chọn giờ hẹn.'); } };
+    load();
+  })();
+  </script>
+<?php endif; ?>
+</main></body></html>

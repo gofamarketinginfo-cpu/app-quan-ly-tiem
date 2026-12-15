@@ -1,0 +1,44 @@
+HƯỚNG DẪN TỰ ĐỘNG ĐƯA CODE LÊN HOSTINGER QUA GITHUB (từ bản 0.5.0)
+==================================================================
+Sau khi làm xong 1 lần, mỗi khi có bản mới chỉ cần đẩy code lên GitHub,
+Hostinger tự cập nhật app.gofabooking.com trong khoảng 1 phút. Database cũng tự nâng cấp.
+Không cần tải zip, không cần mở upgrade.php nữa.
+
+VÌ SAO AN TOÀN: từ bản 0.5.0, config.php và ảnh tải lên được tự chuyển sang thư mục
+public_html/qlq-data (nằm NGOÀI thư mục app). Deploy từ GitHub có xóa/ghi đè thư mục app
+thì dữ liệu vẫn còn nguyên.
+
+------------------------------------------------------------------
+PHẦN A. Tải bản 0.5.0 lên bằng zip (LẦN CUỐI làm thủ công)
+------------------------------------------------------------------
+1. File Manager > public_html/app > xóa 3 thư mục assets, inc, pages.
+2. Upload quan-ly-quan-v0.5.0.zip > Extract tại chỗ > chọn ghi đè (Replace).
+3. Mở https://app.gofabooking.com một lần (trang chủ hiện bình thường là được).
+4. Kiểm tra: File Manager > public_html > phải thấy thư mục mới "qlq-data"
+   (bên trong có config.php). KHÔNG BAO GIỜ xóa thư mục qlq-data.
+5. Vào https://app.gofabooking.com/admin.php > Cài đặt hệ thống > mục "Tình trạng hệ thống":
+   dòng "File cấu hình" phải là "An toàn". Nếu chưa an toàn, DỪNG LẠI và báo lại.
+
+------------------------------------------------------------------
+PHẦN B. Kết nối GitHub trong hPanel
+------------------------------------------------------------------
+1. hPanel > Websites > chọn gofabooking.com > Manage (Quản lý).
+2. Thanh bên trái: Advanced (Nâng cao) > Git.
+3. Bấm "Connect with GitHub", đăng nhập GitHub, cho phép Hostinger truy cập
+   (có thể chọn chỉ repo "quan-ly-tiem").
+4. Chọn repository: gofamarketinginfo-cpu/quan-ly-tiem > Next.
+5. Branch: main
+   Root directory / Thư mục: public_html/app
+6. Bấm Deploy, chờ báo thành công.
+   - Nếu Hostinger báo thư mục phải trống: vào File Manager, đổi tên public_html/app
+     thành public_html/app-cu, rồi Deploy lại. (Dữ liệu nằm ở qlq-data nên không mất.)
+     Khi app chạy tốt vài ngày thì xóa app-cu.
+7. Bật "Auto-deployment" (Tự động deploy) cạnh repo vừa kết nối.
+8. Mở https://app.gofabooking.com và đăng nhập thử một tiệm để kiểm tra.
+
+------------------------------------------------------------------
+TỪ GIỜ VỀ SAU
+------------------------------------------------------------------
+- Mỗi lần sửa xong, code được đẩy lên GitHub (nhánh main) và Hostinger tự cập nhật.
+- Thư mục trên máy tính vẫn được cập nhật song song như hiện nay.
+- Muốn quay lại bản cũ: hPanel > Git > chọn lần deploy trước (hoặc báo để hoàn tác trên GitHub).

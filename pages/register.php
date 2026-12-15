@@ -1,0 +1,72 @@
+<?php
+if (current_user()) {
+    redirect(url('dashboard'));
+}
+$errors = [];
+$ind = post('industry') ?: (string)($_GET['nganh'] ?? '');
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $shopName = post('shop_name');
+    $owner = post('owner_name');
+    $phone = normalize_phone(post('phone'));
+    $pass = (string)($_POST['password'] ?? '');
+
+    if (!isset(INDUSTRIES[$ind])) $errors[] = 'Vui lòng chọn ngành nghề của tiệm.';
+    if (mb_strlen($shopName) < 2) $errors[] = 'Vui lòng nhập tên tiệm.';
+    if (mb_strlen($owner) < 2) $errors[] = 'Vui lòng nhập tên chủ tiệm.';
+    if (!valid_phone($phone)) $errors[] = 'Số điện thoại không hợp lệ.';
+    if (strlen($pass) < 6) $errors[] = 'Mật khẩu cần ít nhất 6 ký tự.';
+    if (!$errors && q('SELECT 1 FROM users WHERE phone = ?', [$phone])->fetch()) {
+        $errors[] = 'Số điện thoại này đã được đăng ký. Hãy đăng nhập.';
+    }
+
+    if (!$errors) {
+        $base = slugify($shopName);
+        $slug = $base;
+        $i = 2;
+        while (q('SELECT 1 FROM shops WHERE slug = ?', [$slug])->fetch()) {
+            $slug = $base . '-' . $i++;
+        }
+        db()->beginTransaction();
+        q(
+            'INSERT INTO shops (name, slug, type, industry, phone, onboarded, booking_enabled, table_count, last_active_at) VALUES (?,?,?,?,?,0,?,?,NOW())',
+            [$shopName, $slug, industry_type($ind), $ind, $phone, INDUSTRIES[$ind]['booking'] ? 1 : 0, INDUSTRIES[$ind]['tables'] ? 10 : 0]
+        );
+        $shopId = (int)db()->lastInsertId();
+        q(
+            "INSERT INTO users (shop_id, name, phone, password_hash, role, bookable) VALUES (?, ?, ?, ?, 'owner', ?)",
+            [$shopId, $owner, $phone, password_hash($pass, PASSWORD_DEFAULT), INDUSTRIES[$ind]['booking'] ? 1 : 0]
+        );
+        $uid = (int)db()->lastInsertId();
+        db()->commit();
+        session_regenerate_id(true);
+        $_SESSION['uid'] = $uid;
+        redirect(url('setup'));
+    }
+}
+layout_start('Đăng ký', false);
+?>
+<div class="narrow wide-ok">
+  <p><a href="index.php">← Trang chủ</a></p>
+  <h1>Đăng ký tiệm miễn phí</h1>
+  <?php foreach ($errors as $e): ?><div class="flash err"><?= h($e) ?></div><?php endforeach; ?>
+  <form method="post" class="card">
+    <?= csrf_field() ?>
+    <div class="label">1. Tiệm của bạn kinh doanh ngành gì?</div>
+    <div class="industries pick">
+      <?php foreach (INDUSTRIES as $k => $it): ?>
+        <label class="ind">
+          <input type="radio" name="industry" value="<?= $k ?>" <?= $ind === $k ? 'checked' : '' ?> required>
+          <span><i><?= $it['icon'] ?></i><?= h($it['name']) ?></span>
+        </label>
+      <?php endforeach; ?>
+    </div>
+    <div class="label">2. Thông tin tiệm</div>
+    <label>Tên tiệm<input name="shop_name" required value="<?= h(post('shop_name')) ?>" placeholder="VD: Mai Anh Nail"></label>
+    <label>Tên chủ tiệm<input name="owner_name" required value="<?= h(post('owner_name')) ?>"></label>
+    <label>Số điện thoại (dùng để đăng nhập)<input name="phone" inputmode="tel" required value="<?= h(post('phone')) ?>"></label>
+    <label>Mật khẩu<input name="password" type="password" minlength="6" required></label>
+    <button class="btn full">Tạo tài khoản và setup tiệm</button>
+  </form>
+  <p>Đã có tài khoản? <a href="<?= url('login') ?>">Đăng nhập</a></p>
+</div>
+<?php layout_end();

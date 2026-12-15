@@ -1,0 +1,51 @@
+<?php
+require_login();
+$sid = sid();
+$id = (int)($_GET['id'] ?? $_POST['id'] ?? 0);
+$c = q('SELECT * FROM customers WHERE id = ? AND shop_id = ?', [$id, $sid])->fetch();
+if (!$c) {
+    flash('Không tìm thấy khách.', 'err');
+    redirect(url('customers'));
+}
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $bd = post('birthday');
+    $name = post('name');
+    if ($name !== '') {
+        q('UPDATE customers SET name = ?, birthday = ?, note = ? WHERE id = ?',
+            [$name, preg_match('/^\d{4}-\d{2}-\d{2}$/', $bd) ? $bd : null, post('note') ?: null, $id]);
+        flash('Đã lưu.');
+    }
+    redirect(url('customer', ['id' => $id]));
+}
+$orders = q("SELECT * FROM orders WHERE customer_id = ? AND shop_id = ? ORDER BY id DESC LIMIT 50", [$id, $sid])->fetchAll();
+$bookings = q(
+    'SELECT b.*, p.name pname FROM bookings b LEFT JOIN products p ON p.id = b.product_id WHERE b.customer_id = ? AND b.shop_id = ? ORDER BY b.start_at DESC LIMIT 50',
+    [$id, $sid]
+)->fetchAll();
+layout_start($c['name']);
+?>
+<h1><?= h($c['name']) ?></h1>
+<div class="actions">
+  <a class="btn alt" target="_blank" href="<?= h(zalo_link($c['phone'])) ?>">Nhắn Zalo</a>
+  <a class="btn alt" href="tel:<?= h($c['phone']) ?>">Gọi <?= h($c['phone']) ?></a>
+</div>
+<form method="post" class="card grid">
+  <?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
+  <label>Tên<input name="name" value="<?= h($c['name']) ?>" required></label>
+  <label>Ngày sinh<input type="date" name="birthday" value="<?= h($c['birthday']) ?>"></label>
+  <label class="wide">Ghi chú<input name="note" value="<?= h($c['note']) ?>"></label>
+  <div><button class="btn">Lưu</button></div>
+</form>
+<h2>Lịch sử mua (<?= count($orders) ?>)</h2>
+<table class="tbl">
+  <?php foreach ($orders as $o): ?>
+  <tr><td><a href="<?= url('order', ['id' => $o['id']]) ?>"><?= h($o['code']) ?></a></td><td><?= date('d/m/Y H:i', strtotime($o['created_at'])) ?></td><td class="r"><?= money($o['total']) ?></td><td><?= h($o['status']) === 'paid' ? 'Đã thu' : ($o['status'] === 'unpaid' ? 'Chưa thu' : 'Đã hủy') ?></td></tr>
+  <?php endforeach; ?>
+</table>
+<?php if (feature('booking')): ?><h2>Lịch hẹn</h2>
+<table class="tbl">
+  <?php foreach ($bookings as $b): ?>
+  <tr><td><?= date('d/m/Y H:i', strtotime($b['start_at'])) ?></td><td><?= h($b['pname']) ?></td><td><?= h(booking_status_label($b['status'])) ?></td></tr>
+  <?php endforeach; ?>
+</table><?php endif; ?>
+<?php layout_end();

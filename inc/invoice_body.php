@@ -1,0 +1,36 @@
+<?php
+/** @var array $o */
+$shopRow = q('SELECT * FROM shops WHERE id = ?', [$o['shop_id']])->fetch();
+$itemsRows = q('SELECT * FROM order_items WHERE order_id = ?', [$o['id']])->fetchAll();
+$cust = $o['customer_id'] ? q('SELECT name, phone FROM customers WHERE id = ?', [$o['customer_id']])->fetch() : null;
+$qr = ($o['status'] === 'unpaid' || $o['payment_method'] === 'transfer') && $o['status'] !== 'cancelled'
+    ? vietqr_url($shopRow, (int)$o['total'], $o['code']) : null;
+?>
+<div class="invoice card">
+  <div class="c">
+    <h2><?= h($shopRow['name']) ?></h2>
+    <?php if ($shopRow['address']): ?><div><?= h($shopRow['address']) ?></div><?php endif; ?>
+    <?php if ($shopRow['phone']): ?><div>ĐT: <?= h($shopRow['phone']) ?></div><?php endif; ?>
+    <h3>HÓA ĐƠN <?= h($o['code']) ?></h3>
+    <div class="muted"><?= date('d/m/Y H:i', strtotime($o['created_at'])) ?></div>
+    <?php if ($o['status'] === 'cancelled'): ?><div class="tag cancelled">ĐÃ HỦY</div><?php endif; ?>
+  </div>
+  <?php if (!empty($o['table_no'])): ?><p><?= h(seat_word($shopRow)) ?>: <b><?= h($o['table_no']) ?></b></p><?php endif; ?>
+  <?php if ($cust): ?><p>Khách: <b><?= h($cust['name']) ?></b> · <?= h($cust['phone']) ?></p><?php endif; ?>
+  <table class="tbl">
+    <tr><th>Tên</th><th class="r">SL</th><th class="r">Đơn giá</th><th class="r">Thành tiền</th></tr>
+    <?php foreach ($itemsRows as $it): ?>
+      <tr><td><?= h($it['name']) ?></td><td class="r"><?= (int)$it['qty'] ?></td><td class="r"><?= money($it['price']) ?></td><td class="r"><?= money($it['amount']) ?></td></tr>
+    <?php endforeach; ?>
+    <tr><td colspan="3">Tạm tính</td><td class="r"><?= money($o['subtotal']) ?></td></tr>
+    <?php if ($o['discount']): ?><tr><td colspan="3">Giảm giá</td><td class="r">-<?= money($o['discount']) ?></td></tr><?php endif; ?>
+    <tr class="total"><td colspan="3">TỔNG CỘNG</td><td class="r"><?= money($o['total']) ?></td></tr>
+  </table>
+  <p>Thanh toán: <?= $o['payment_method'] === 'transfer' ? 'Chuyển khoản' : 'Tiền mặt' ?> ·
+    <b><?= ['paid' => 'Đã thanh toán', 'unpaid' => 'Chưa thanh toán', 'cancelled' => 'Đã hủy'][$o['status']] ?></b></p>
+  <?php if ($qr): ?>
+    <div class="c"><img class="qr" src="<?= h($qr) ?>" alt="Mã QR chuyển khoản"><div class="muted">Quét mã bằng app ngân hàng để chuyển khoản</div></div>
+  <?php endif; ?>
+  <?php if ($o['note']): ?><p class="muted">Ghi chú: <?= h($o['note']) ?></p><?php endif; ?>
+  <p class="c muted">Cảm ơn quý khách!</p>
+</div>

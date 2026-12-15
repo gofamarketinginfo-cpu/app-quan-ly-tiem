@@ -1,0 +1,84 @@
+<?php
+require_owner();
+$sid = sid();
+$limit = limit_of('users');
+$count = (int)q('SELECT COUNT(*) FROM users WHERE shop_id = ? AND active = 1', [$sid])->fetchColumn();
+$me = current_user();
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action = post('action');
+    $id = (int)post('id', 0);
+    if ($action === 'toggle' && $id && $id !== (int)$me['id']) {
+        $u = q('SELECT active FROM users WHERE id = ? AND shop_id = ?', [$id, $sid])->fetch();
+        if ($u && !$u['active'] && $count >= $limit) {
+            flash(upgrade_note($limit . ' người dùng'), 'err');
+        } elseif ($u) {
+            q('UPDATE users SET active = 1 - active WHERE id = ? AND shop_id = ?', [$id, $sid]);
+            flash('Đã cập nhật trạng thái.');
+        }
+    } elseif ($action === 'bookable' && $id) {
+        q('UPDATE users SET bookable = 1 - bookable WHERE id = ? AND shop_id = ?', [$id, $sid]);
+        flash('Đã cập nhật.');
+    } elseif ($action === 'password' && $id) {
+        $pass = (string)($_POST['password'] ?? '');
+        if (strlen($pass) < 6) {
+            flash('Mật khẩu cần ít nhất 6 ký tự.', 'err');
+        } else {
+            q('UPDATE users SET password_hash = ? WHERE id = ? AND shop_id = ?', [password_hash($pass, PASSWORD_DEFAULT), $id, $sid]);
+            flash('Đã đổi mật khẩu.');
+        }
+    } elseif ($action === 'add') {
+        $name = post('name');
+        $phone = normalize_phone(post('phone'));
+        $pass = (string)($_POST['password'] ?? '');
+        if ($count >= $limit) {
+            flash(upgrade_note($limit . ' người dùng (tính cả chủ quán)'), 'err');
+        } elseif ($name === '' || !valid_phone($phone) || strlen($pass) < 6) {
+            flash('Nhập đủ tên, số điện thoại hợp lệ và mật khẩu từ 6 ký tự.', 'err');
+        } elseif (q('SELECT 1 FROM users WHERE phone = ?', [$phone])->fetch()) {
+            flash('Số điện thoại này đã có tài khoản.', 'err');
+        } else {
+            q(
+                "INSERT INTO users (shop_id, name, phone, password_hash, role, bookable) VALUES (?,?,?,?, 'staff', ?)",
+                [$sid, $name, $phone, password_hash($pass, PASSWORD_DEFAULT), feature('booking') && post('bookable') === '1' ? 1 : 0]
+            );
+            flash('Đã thêm nhân viên ' . $name . '.');
+        }
+    }
+    redirect(url('staff'));
+}
+
+$rows = q('SELECT * FROM users WHERE shop_id = ? ORDER BY role, name', [$sid])->fetchAll();
+layout_start('Nhân viên');
+?>
+<h1>Nhân viên <small class="muted"><?= $count ?>/<?= $limit >= 1000 ? '∞' : $limit ?></small></h1>
+<form method="post" class="card grid">
+  <?= csrf_field() ?><input type="hidden" name="action" value="add">
+  <label>Tên<input name="name" required></label>
+  <label>Số điện thoại (đăng nhập)<input name="phone" inputmode="tel" required></label>
+  <label>Mật khẩu<input name="password" type="password" minlength="6" required></label>
+  <?php if (feature('booking')): ?><label>Nhận lịch hẹn<select name="bookable"><option value="1">Có</option><option value="0">Không</option></select></label><?php endif; ?>
+  <div><button class="btn">Thêm nhân viên</button></div>
+</form>
+<table class="tbl">
+  <tr><th>Tên</th><th>Điện thoại</th><th>Vai trò</th><?php if (feature('booking')): ?><th>Nhận lịch</th><?php endif; ?><th></th></tr>
+  <?php foreach ($rows as $r): ?>
+  <tr class="<?= $r['active'] ? '' : 'off' ?>">
+    <td><?= h($r['name']) ?></td>
+    <td><?= h($r['phone']) ?></td>
+    <td><?= $r['role'] === 'owner' ? 'Chủ quán' : 'Nhân viên' ?></td>
+    <?php if (feature('booking')): ?><td><form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $r['id'] ?>">
+      <button class="link" name="action" value="bookable"><?= $r['bookable'] ? 'Có' : 'Không' ?></button></form></td><?php endif; ?>
+    <td class="r">
+      <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $r['id'] ?>">
+        <input name="password" type="password" placeholder="Mật khẩu mới" minlength="6" class="mini">
+        <button class="link" name="action" value="password">Đổi MK</button></form>
+      <?php if ($r['id'] != $me['id']): ?>
+      <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $r['id'] ?>">
+        <button class="link" name="action" value="toggle"><?= $r['active'] ? 'Khóa' : 'Mở khóa' ?></button></form>
+      <?php endif; ?>
+    </td>
+  </tr>
+  <?php endforeach; ?>
+</table>
+<?php layout_end();
