@@ -1,16 +1,104 @@
 <?php
+/** Font chữ tiếng Việt đẹp (Be Vietnam Pro). Dùng chung cho mọi trang. */
+function font_tags(): string
+{
+    return '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
+        . '<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">';
+}
+
 function head_tags(string $title): void
 {
     ?><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0b6bcb">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4f46e5">
 <link rel="manifest" href="manifest.php">
 <link rel="icon" href="assets/icon-192.png">
 <link rel="apple-touch-icon" href="assets/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title><?= h($title) ?></title>
+<?= font_tags() ?>
 <link rel="stylesheet" href="assets/style.css?v=<?= APP_VERSION ?>">
 <script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(function () {}); }</script>
+<?php
+}
+
+/** Biểu tượng nét mảnh (SVG) cho menu. */
+function icon(string $name): string
+{
+    static $p = [
+        'home' => '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-6h4v6"/>',
+        'bell' => '<path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+        'cart' => '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.7 12.4a2 2 0 0 0 2 1.6h8.6a2 2 0 0 0 2-1.6L22 7H6"/>',
+        'receipt' => '<path d="M5 2v20l3-2 2 2 2-2 2 2 2-2 3 2V2l-3 2-2-2-2 2-2-2-2 2z"/><path d="M9 8h6M9 12h6M9 16h4"/>',
+        'calendar' => '<rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/>',
+        'users' => '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
+        'box' => '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+        'chart' => '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
+        'qr' => '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>',
+        'staff' => '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+        'settings' => '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68 1.65 1.65 0 0 0 10 3.17V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+        'shop' => '<path d="M3 9 4.5 4h15L21 9"/><path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M5 12v9h14v-9"/><path d="M10 21v-5h4v5"/>',
+        'plus' => '<circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/>',
+        'external' => '<path d="M15 3h6v6M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+        'logout' => '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/>',
+        'menu' => '<path d="M4 6h16M4 12h16M4 18h16"/>',
+        'more' => '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
+    ];
+    return '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . ($p[$name] ?? '') . '</svg>';
+}
+
+/** Chữ cái đầu để làm ảnh đại diện. */
+function initials(string $name): string
+{
+    $parts = preg_split('/\s+/u', trim($name)) ?: [];
+    $last = $parts ? end($parts) : '?';
+    return mb_strtoupper(mb_substr($last, 0, 1));
+}
+
+/**
+ * Khung giao diện chung (menu bên trái trên máy tính, thanh dưới trên điện thoại).
+ * $items: key => [label, icon, href, active(bool), badge(bool)]
+ */
+function shell_start(string $brandHtml, string $brandSub, array $items, array $bottom, string $userName, string $logoutHref, string $pageTitle, bool $dark = false): void
+{
+    $GLOBALS['qlq_shell'] = true;
+    ?>
+<div class="shell<?= $dark ? ' is-admin' : '' ?>">
+  <aside class="side" id="side">
+    <div class="side-brand"><?= $brandHtml ?><small><?= h($brandSub) ?></small></div>
+    <nav class="menu">
+      <?php foreach ($items as $k => [$label, $ico, $href, $on, $badge]): ?>
+        <a href="<?= h($href) ?>" class="<?= $on ? 'on' : '' ?>"<?= $k === 'site' ? ' target="_blank"' : '' ?>><?= icon($ico) ?><span><?= h($label) ?></span><?php if ($badge): ?><span class="badge" data-live-badge hidden></span><?php endif; ?></a>
+      <?php endforeach; ?>
+    </nav>
+    <div class="side-user">
+      <span class="avatar"><?= h(initials($userName)) ?></span>
+      <span class="side-name"><?= h($userName) ?></span>
+      <a class="side-out" href="<?= h($logoutHref) ?>" title="Đăng xuất"><?= icon('logout') ?></a>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+  <div class="main-col">
+    <header class="top">
+      <button type="button" class="hamb" id="hamb" aria-label="Mở menu"><?= icon('menu') ?></button>
+      <span class="top-title"><?= h($pageTitle) ?></span>
+      <span class="who"><span class="who-name"><?= h($userName) ?></span><span class="avatar sm"><?= h(initials($userName)) ?></span></span>
+    </header>
+    <?php if ($bottom): ?>
+    <nav class="bnav">
+      <?php foreach ($bottom as [$label, $ico, $href, $on, $badge]): ?>
+        <a href="<?= h($href) ?>" class="<?= $on ? 'on' : '' ?>"><?= icon($ico) ?><span><?= h($label) ?></span><?php if ($badge): ?><span class="badge" data-live-badge hidden></span><?php endif; ?></a>
+      <?php endforeach; ?>
+      <button type="button" class="bmore" onclick="document.body.classList.add('side-open')"><?= icon('more') ?><span>Thêm</span></button>
+    </nav>
+    <?php endif; ?>
+    <script>
+    (function () {
+      var b = document.body;
+      document.getElementById('hamb').onclick = function () { b.classList.add('side-open'); };
+      document.getElementById('scrim').onclick = function () { b.classList.remove('side-open'); };
+    })();
+    </script>
 <?php
 }
 
@@ -19,45 +107,51 @@ function layout_start(string $title, bool $nav = true): void
     $u = current_user();
     $shop = $u ? current_shop() : null;
     $active = $_GET['p'] ?? 'dashboard';
+    $withShell = $nav && $u && $shop;
     ?><!DOCTYPE html>
 <html lang="vi">
 <head>
 <?php head_tags($title . ' · ' . ($shop['name'] ?? brand())); ?>
 </head>
-<body>
+<body class="<?= $withShell ? 'app' : 'auth' ?>">
 <?php if (!empty($_SESSION['impersonated_by'])): ?>
   <div class="impersonate">Bạn đang xem tiệm này với quyền quản trị. <a href="admin.php?a=stop_impersonate">Quay lại trang quản trị</a></div>
 <?php endif; ?>
-<?php if ($nav && $u && $shop): $ind = industry($shop); ?>
-<header class="top">
-  <a class="brand" href="<?= url('dashboard') ?>"><?= $ind['icon'] ?> <?= h($shop['name']) ?></a>
-  <span class="who"><?= h($u['name']) ?> · <a href="<?= url('logout') ?>">Đăng xuất</a></span>
-</header>
-<nav class="menu">
-  <?php
-  $items = ['dashboard' => 'Tổng quan'];
-  if (!empty($ind['qr'])) {
-      $items['live'] = 'Đơn gọi';
-  }
-  $items += ['pos' => 'Bán hàng', 'orders' => 'Hóa đơn'];
-  if ($ind['booking']) {
-      $items['bookings'] = 'Lịch hẹn';
-  }
-  $items['customers'] = 'Khách hàng';
-  $items['products'] = $ind['item'] === 'Món' ? 'Thực đơn' : $ind['item'];
-  $items['report'] = 'Doanh thu';
-  if ($u['role'] === 'owner') {
-      if (!empty($ind['qr'])) {
-          $items['qr'] = 'Mã QR';
-      }
-      $items['staff'] = $ind['staff_word'] === 'Nhân viên' ? 'Nhân viên' : $ind['staff_word'] . ' / Nhân viên';
-      $items['settings'] = 'Cài đặt';
-  }
-  foreach ($items as $k => $label): ?>
-    <a href="<?= url($k) ?>" class="<?= $active === $k ? 'on' : '' ?>"><?= h($label) ?><?php if ($k === 'live'): ?> <span class="badge" id="liveBadge" hidden></span><?php endif; ?></a>
-  <?php endforeach; ?>
-</nav>
-<?php if (!empty($ind['qr'])): ?>
+<?php if ($withShell):
+    $ind = industry($shop);
+    $defs = ['dashboard' => ['Tổng quan', 'home']];
+    if (!empty($ind['qr'])) {
+        $defs['live'] = ['Đơn gọi', 'bell'];
+    }
+    $defs += ['pos' => ['Bán hàng', 'cart'], 'orders' => ['Hóa đơn', 'receipt']];
+    if ($ind['booking']) {
+        $defs['bookings'] = ['Lịch hẹn', 'calendar'];
+    }
+    $defs['customers'] = ['Khách hàng', 'users'];
+    $defs['products'] = [$ind['item'] === 'Món' ? 'Thực đơn' : $ind['item'], 'box'];
+    $defs['report'] = ['Doanh thu', 'chart'];
+    if ($u['role'] === 'owner') {
+        if (!empty($ind['qr'])) {
+            $defs['qr'] = ['Mã QR', 'qr'];
+        }
+        $defs['staff'] = [$ind['staff_word'] === 'Nhân viên' ? 'Nhân viên' : $ind['staff_word'] . ' / Nhân viên', 'staff'];
+        $defs['settings'] = ['Cài đặt', 'settings'];
+    }
+    $items = [];
+    foreach ($defs as $k => [$label, $ico]) {
+        $items[$k] = [$label, $ico, url($k), $active === $k, $k === 'live'];
+    }
+    $bottomKeys = ['dashboard', 'pos', !empty($ind['qr']) ? 'live' : 'orders', $ind['booking'] ? 'bookings' : 'report'];
+    $bottom = [];
+    foreach (array_unique($bottomKeys) as $k) {
+        if (isset($items[$k])) {
+            $bottom[] = $items[$k];
+        }
+    }
+    $sub = $ind['name'] . ' · Gói ' . PLAN_NAMES[effective_plan($shop)];
+    shell_start('<a class="brand" href="' . url('dashboard') . '"><span class="brand-ico">' . $ind['icon'] . '</span><b>' . h($shop['name']) . '</b></a>',
+        $sub, $items, $bottom, $u['name'], url('logout'), $items[$active][0] ?? $title);
+    if (!empty($ind['qr'])): ?>
 <script>
 (function () {
   var ctx = null, KEY = 'qlq_last_<?= (int)$shop['id'] ?>';
@@ -74,8 +168,7 @@ function layout_start(string $title, bool $nav = true): void
   }
   function poll() {
     fetch('index.php?p=live&json=1', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
-      var b = document.getElementById('liveBadge');
-      if (b) { b.hidden = !d.new; b.textContent = d.new; }
+      document.querySelectorAll('[data-live-badge]').forEach(function (b) { b.hidden = !d.new; b.textContent = d.new; });
       document.title = (d.new ? '(' + d.new + ') ' : '') + document.title.replace(/^\(\d+\) /, '');
       var last = parseInt(localStorage.getItem(KEY) || '0', 10);
       if (d.last > last) {
@@ -94,6 +187,8 @@ function layout_start(string $title, bool $nav = true): void
 })();
 </script>
 <?php endif; ?>
+<?php elseif (!$nav): ?>
+<div class="auth-brand"><a href="index.php"><span class="logo-mark">Q</span><?= h(brand()) ?></a></div>
 <?php endif; ?>
 <main class="wrap">
 <?php foreach (flash() as [$type, $msg]): ?>
@@ -103,10 +198,15 @@ function layout_start(string $title, bool $nav = true): void
 
 function layout_end(): void
 {
-    $shop = current_user() ? current_shop() : null;
+    $u = current_user();
+    $shop = $u ? current_shop() : null;
     ?>
 </main>
 <footer class="foot"><?= h(brand()) ?> v<?= APP_VERSION ?><?php if ($shop): ?> · Gói <?= h(PLAN_NAMES[effective_plan($shop)]) ?><?php endif; ?></footer>
+<?php if (!empty($GLOBALS['qlq_shell'])): ?>
+  </div>
+</div>
+<?php endif; ?>
 </body>
 </html>
 <?php

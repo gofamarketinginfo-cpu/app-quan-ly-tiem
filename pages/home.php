@@ -14,47 +14,77 @@ $tagline = setting('tagline', 'Phần mềm quản lý miễn phí cho tiệm na
 <body class="home">
 <header class="hero">
   <nav class="hnav">
-    <b class="logo"><?= h(brand()) ?></b>
-    <span><a href="<?= url('login') ?>">Đăng nhập</a> <a class="btn small" href="<?= url('register') ?>">Đăng ký miễn phí</a></span>
+    <span class="logo"><span class="logo-mark">Q</span><?= h(brand()) ?></span>
+    <span><a class="login-link" href="<?= url('login') ?>">Đăng nhập</a><a class="btn small" href="<?= url('register') ?>">Đăng ký miễn phí</a></span>
   </nav>
-  <div class="hero-in">
-    <h1><?= h($tagline) ?></h1>
-    <p>Bán hàng, in hóa đơn có mã QR chuyển khoản, đặt lịch online, quản lý khách hàng và doanh thu. Dùng ngay trên điện thoại, không cần cài đặt, <b>miễn phí trọn đời</b> cho tiệm nhỏ.</p>
-    <a class="btn big" href="<?= url('register') ?>">Tạo tiệm miễn phí trong 1 phút</a>
+  <div class="hero-grid">
+    <div class="hero-in">
+      <span class="pill">✨ Miễn phí trọn đời cho tiệm nhỏ</span>
+      <h1><?= h($tagline) ?></h1>
+      <p>Bán hàng, in hóa đơn có mã QR chuyển khoản, đặt lịch online, khách tự gọi món bằng QR, quản lý khách hàng và doanh thu. Dùng ngay trên điện thoại, không cần cài đặt.</p>
+      <div class="hero-cta">
+        <a class="btn big" href="<?= url('register') ?>">Tạo tiệm miễn phí trong 1 phút →</a>
+        <a class="btn ghost" href="<?= url('login') ?>">Tôi đã có tài khoản</a>
+      </div>
+      <div class="trust"><span>Không cần thẻ</span><span>Không cài đặt</span><span>Dùng trên mọi điện thoại</span></div>
+    </div>
+    <div class="mock" aria-hidden="true">
+      <div class="mock-top"><span class="brand-ico">💅</span><div><b>Mai Anh Nail</b><small>Tổng quan hôm nay</small></div></div>
+      <div class="mock-stats"><div><span>Doanh thu hôm nay</span><b>3.450.000 đ</b></div><div><span>Lịch hẹn</span><b>12</b></div></div>
+      <div class="mock-row"><i>💅</i><span>Sơn gel tay · Chị Lan</span><em>150.000 đ</em></div>
+      <div class="mock-row"><i>✨</i><span>Đắp bột · Chị Hoa</span><em>300.000 đ</em></div>
+      <div class="mock-row"><i>🌸</i><span>Vẽ móng · Chị Ngọc</span><em>120.000 đ</em></div>
+      <div class="mock-float"><i>🔔</i><div><b>Bàn 5 vừa gọi món</b><br><span class="muted">2 món · 85.000 đ</span></div></div>
+    </div>
   </div>
 </header>
 
 <main class="wrap">
-  <h2 class="c">Chọn ngành của bạn</h2>
-  <div class="industries">
-    <?php foreach (INDUSTRIES as $k => $it): ?>
-      <a class="ind" href="<?= url('register', ['nganh' => $k]) ?>"><span><i><?= $it['icon'] ?></i><?= h($it['name']) ?></span></a>
-    <?php endforeach; ?>
-  </div>
+  <section class="sec">
+    <div class="sec-head"><span class="kicker">Dành cho mọi tiệm nhỏ</span><h2>Chọn ngành của bạn</h2><p>Mỗi ngành có sẵn chức năng và dịch vụ mẫu phù hợp, bắt đầu dùng ngay.</p></div>
+    <div class="industries">
+      <?php foreach (INDUSTRIES as $k => $it): ?>
+        <a class="ind" href="<?= url('register', ['nganh' => $k]) ?>"><span><i><?= $it['icon'] ?></i><?= h($it['name']) ?></span></a>
+      <?php endforeach; ?>
+    </div>
+  </section>
 
-  <h2 class="c">Có gì trong gói Free?</h2>
-  <div class="features">
-    <div class="card"><b>🧾 Bán hàng nhanh</b><p>Bấm chọn dịch vụ, món, tính tiền, giảm giá. Hóa đơn in được hoặc gửi link qua Zalo.</p></div>
-    <div class="card"><b>📱 QR chuyển khoản</b><p>Hóa đơn tự hiện mã VietQR đúng số tiền, khách quét là chuyển, không nhầm lẫn.</p></div>
-    <div class="card"><b>📅 Đặt lịch online</b><p>Tiệm nail, tóc, spa có link đặt lịch riêng. Khách tự chọn dịch vụ, thợ, giờ trống.</p></div>
-    <div class="card"><b>🍽️ Quản lý bàn</b><p>Nhà hàng, quán cà phê chọn bàn khi gọi món, theo dõi bàn đang phục vụ.</p></div>
-    <div class="card"><b>👥 Khách hàng</b><p>Lưu khách theo số điện thoại, xem lịch sử, bấm một nút để nhắn Zalo.</p></div>
-    <div class="card"><b>📊 Doanh thu</b><p>Xem doanh thu theo ngày, tiền mặt và chuyển khoản, món bán chạy.</p></div>
-  </div>
+  <section class="sec">
+    <div class="sec-head"><span class="kicker">Tính năng</span><h2>Có gì trong gói Free?</h2><p>Đủ để vận hành tiệm hằng ngày, không tốn đồng nào.</p></div>
+    <div class="features">
+      <div class="card"><div class="fi">🧾</div><b>Bán hàng nhanh</b><p>Bấm chọn dịch vụ, món, tính tiền, giảm giá. Hóa đơn in được hoặc gửi link qua Zalo.</p></div>
+      <div class="card"><div class="fi">📱</div><b>QR chuyển khoản</b><p>Hóa đơn tự hiện mã VietQR đúng số tiền, khách quét là chuyển, không nhầm lẫn.</p></div>
+      <div class="card"><div class="fi">📅</div><b>Đặt lịch online</b><p>Tiệm nail, tóc, spa có link đặt lịch riêng. Khách tự chọn dịch vụ, thợ, giờ trống.</p></div>
+      <div class="card"><div class="fi">🍽️</div><b>Gọi món bằng QR</b><p>Mỗi bàn có mã QR riêng. Khách quét, tự chọn món, tiệm nhận đơn ngay trên điện thoại.</p></div>
+      <div class="card"><div class="fi">👥</div><b>Khách hàng</b><p>Lưu khách theo số điện thoại, xem lịch sử, bấm một nút để nhắn Zalo.</p></div>
+      <div class="card"><div class="fi">📊</div><b>Doanh thu</b><p>Xem doanh thu theo ngày, tiền mặt và chuyển khoản, món bán chạy.</p></div>
+    </div>
+  </section>
 
-  <h2 class="c">Bảng giá</h2>
-  <div class="pricing">
-    <div class="card"><h3>Free</h3><div class="price">0 đ</div>
-      <ul><li>1 chi nhánh, 3 người dùng</li><li>100 dịch vụ / món</li><li>300 lịch hẹn mỗi tháng</li><li>Doanh thu 30 ngày</li></ul>
-      <a class="btn full" href="<?= url('register') ?>">Dùng miễn phí</a></div>
-    <div class="card"><h3>Cơ bản</h3><div class="price"><?= h(setting('price_basic', '99.000')) ?> đ<small>/tháng</small></div>
-      <ul><li>Không giới hạn nhân viên, dịch vụ, lịch hẹn</li><li>Báo cáo toàn bộ lịch sử</li><li>Tích điểm khách hàng (sắp có)</li></ul></div>
-    <div class="card"><h3>Pro</h3><div class="price"><?= h(setting('price_pro', '199.000')) ?> đ<small>/tháng</small></div>
-      <ul><li>Mọi thứ trong gói Cơ bản</li><li>Tự động nhắc lịch qua Zalo (sắp có)</li><li>Nhiều chi nhánh (sắp có)</li></ul></div>
-  </div>
+  <section class="sec">
+    <div class="sec-head"><span class="kicker">Bắt đầu</span><h2>3 bước là dùng được</h2></div>
+    <div class="steps">
+      <div class="step"><b>Đăng ký</b><p>Chọn ngành, nhập tên tiệm và số điện thoại.</p></div>
+      <div class="step"><b>Thêm dịch vụ / món</b><p>Dùng danh sách mẫu có sẵn, sửa giá cho đúng tiệm.</p></div>
+      <div class="step"><b>Bán hàng</b><p>Tạo hóa đơn, nhận lịch hẹn, nhận đơn gọi món ngay.</p></div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-head"><span class="kicker">Bảng giá</span><h2>Bắt đầu miễn phí, nâng cấp khi cần</h2></div>
+    <div class="pricing">
+      <div class="card featured"><h3>Free</h3><div class="price">0 đ</div>
+        <ul><li>1 chi nhánh, 3 người dùng</li><li>100 dịch vụ / món</li><li>300 lịch hẹn mỗi tháng</li><li>Doanh thu 30 ngày</li></ul>
+        <a class="btn full" href="<?= url('register') ?>">Dùng miễn phí</a></div>
+      <div class="card"><h3>Cơ bản</h3><div class="price"><?= h(setting('price_basic', '99.000')) ?> đ<small>/tháng</small></div>
+        <ul><li>Không giới hạn nhân viên, dịch vụ, lịch hẹn</li><li>Báo cáo toàn bộ lịch sử</li><li>Tích điểm khách hàng (sắp có)</li></ul></div>
+      <div class="card"><h3>Pro</h3><div class="price"><?= h(setting('price_pro', '199.000')) ?> đ<small>/tháng</small></div>
+        <ul><li>Mọi thứ trong gói Cơ bản</li><li>Tự động nhắc lịch qua Zalo (sắp có)</li><li>Nhiều chi nhánh (sắp có)</li></ul></div>
+    </div>
+  </section>
 
   <div class="card c install-tip">
-    <b>Dùng như app trên điện thoại</b>
+    <b>📲 Dùng như app trên điện thoại</b>
     <p>Mở trang này bằng Chrome (Android) hoặc Safari (iPhone), chọn <b>"Thêm vào màn hình chính"</b>. Biểu tượng tiệm sẽ nằm trên màn hình như một app.</p>
     <button class="btn alt" id="installBtn" hidden>Cài app lên điện thoại</button>
   </div>

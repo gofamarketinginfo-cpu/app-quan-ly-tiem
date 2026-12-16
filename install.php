@@ -50,7 +50,8 @@ if (!$locked && $_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 ?><!DOCTYPE html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cài đặt</title><link rel="stylesheet" href="assets/style.css"></head>
+<title>Cài đặt</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css"></head>
 <body><main class="wrap narrow">
 <h1>Cài đặt hệ thống</h1>
 <?php if ($locked && !$done): ?>

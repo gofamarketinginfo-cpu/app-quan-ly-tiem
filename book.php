@@ -80,20 +80,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 ?><!DOCTYPE html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Đặt lịch · <?= h($shop['name']) ?></title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/style.css?v=<?= APP_VERSION ?>"></head>
-<body><main class="wrap narrow">
-<h1><?= h($shop['name']) ?></h1>
-<?php if ($shop['address']): ?><p class="muted"><?= h($shop['address']) ?></p><?php endif; ?>
+<body class="book-page">
+<header class="bhead">
+  <div class="bicon"><?= industry($shop)['icon'] ?></div>
+  <h1><?= h($shop['name']) ?></h1>
+  <p>Đặt lịch online<?php if ($shop['address']): ?> · <?= h($shop['address']) ?><?php endif; ?></p>
+</header>
+<main class="wrap narrow">
 
 <?php if ($done): ?>
   <div class="card c">
+    <div class="done-ico">✓</div>
     <h2>Đặt lịch thành công!</h2>
     <p><b><?= h($done['service']) ?></b> lúc <b><?= h($done['when']) ?></b></p>
     <p class="muted">Quán sẽ liên hệ để xác nhận. Cần đổi lịch vui lòng gọi <?= h($shop['phone']) ?>.</p>
     <?php if ($shop['phone']): ?><a class="btn" href="<?= h(zalo_link($shop['phone'])) ?>">Nhắn Zalo cho quán</a><?php endif; ?>
   </div>
 <?php elseif (!$services): ?>
-  <p>Quán chưa mở đặt lịch online. Vui lòng gọi <?= h($shop['phone']) ?>.</p>
+  <div class="card c"><p>Quán chưa mở đặt lịch online. Vui lòng gọi <?= h($shop['phone']) ?>.</p></div>
 <?php else: ?>
   <?php if ($error): ?><div class="flash err"><?= h($error) ?></div><?php endif; ?>
   <form method="post" class="card" id="bf">
@@ -119,7 +125,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </label>
     <?php endif; ?>
     <label>Ngày<input type="date" name="date" id="date" required min="<?= date('Y-m-d') ?>" max="<?= date('Y-m-d', strtotime('+60 days')) ?>" value="<?= h(post('date') ?: date('Y-m-d')) ?>"></label>
-    <div>Giờ</div>
+    <div class="label">Chọn giờ</div>
     <div id="slots" class="slots"><span class="muted">Chọn dịch vụ để xem giờ trống.</span></div>
     <input type="hidden" name="time" id="time" required>
     <label>Họ tên<input name="name" required value="<?= h(post('name')) ?>"></label>
