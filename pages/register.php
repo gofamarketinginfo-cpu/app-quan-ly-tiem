@@ -70,6 +70,8 @@ layout_start('Đăng ký', false);
     <label>Số điện thoại (dùng để đăng nhập)<input name="phone" inputmode="tel" required value="<?= h(post('phone')) ?>"></label>
     <label>Mật khẩu<input name="password" type="password" minlength="6" required></label>
     <button class="btn full">Tạo tài khoản và setup tiệm</button>
+    <p class="consent">Bằng việc đăng ký, bạn đồng ý với <a href="<?= url('terms') ?>" target="_blank">Điều khoản sử dụng</a> và <a href="<?= url('privacy') ?>" target="_blank">Chính sách bảo mật</a>.
+      Dữ liệu và doanh thu của tiệm là của bạn, chúng tôi không xem và không chia sẻ.</p>
   </form>
   <p>Đã có tài khoản? <a href="<?= url('login') ?>">Đăng nhập</a></p>
 </div>

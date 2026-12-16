@@ -5,7 +5,7 @@ date_default_timezone_set('Asia/Ho_Chi_Minh');
 mb_internal_encoding('UTF-8');
 
 define('APP_ROOT', dirname(__DIR__));
-define('APP_VERSION', '0.7.0');
+define('APP_VERSION', '0.8.0');
 // Ảnh tải lên: dung lượng tối đa và cạnh dài nhất sau khi thu nhỏ
 const IMG_MAX_BYTES = 3 * 1024 * 1024;
 const IMG_MAX_SIDE = 800;
@@ -267,6 +267,28 @@ function require_owner(): void
         redirect(url('dashboard'));
     }
 }
+
+/** Quản trị hệ thống đang vào tiệm để hỗ trợ cài đặt (chế độ hỗ trợ). */
+function is_support_mode(): bool
+{
+    return !empty($_SESSION['impersonated_by']);
+}
+
+/**
+ * Ai được xem doanh thu, báo cáo, tổng tiền: chủ tiệm, hoặc nhân viên được chủ tiệm cho phép.
+ * Quản trị hệ thống (chế độ hỗ trợ) không bao giờ xem được.
+ */
+function can_see_money(): bool
+{
+    $u = current_user();
+    if (!$u || is_support_mode()) {
+        return false;
+    }
+    return $u['role'] === 'owner' || !empty($u['can_view_revenue']);
+}
+
+/** Trang chứa doanh thu, hóa đơn, khách hàng: quản trị hệ thống không được vào. */
+const SUPPORT_BLOCKED_PAGES = ['orders', 'order', 'report', 'customers', 'customer', 'pos', 'live', 'bookings'];
 
 function sid(): int
 {

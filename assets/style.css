@@ -397,3 +397,14 @@ form.qty{display:inline-flex;align-items:center}
 }
 .bhead>*,.mhead>*{position:relative;z-index:1}
 .invoice .tbl .r{white-space:nowrap}.invoice .tbl{font-size:14px}
+/* v0.8.0: trang chính sách, điều khoản */
+.legal h2{font-size:17px;margin:22px 0 8px}
+.legal h2:first-child{margin-top:4px}
+.legal ul{padding-left:20px;margin:6px 0}
+.legal li{margin:6px 0;line-height:1.55}
+.legal p{line-height:1.6}
+.foot a{color:inherit}
+.consent{font-size:13px;color:var(--mute);margin:10px 0 0;line-height:1.5}
+.privacy-band{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.privacy-band .card b{display:block;margin:6px 0 4px}
+.privacy-band .card p{margin:0;color:var(--mute);font-size:14px}

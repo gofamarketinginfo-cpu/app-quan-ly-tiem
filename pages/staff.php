@@ -16,6 +16,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             q('UPDATE users SET active = 1 - active WHERE id = ? AND shop_id = ?', [$id, $sid]);
             flash('Đã cập nhật trạng thái.');
         }
+    } elseif ($action === 'revenue' && $id && $id !== (int)$me['id']) {
+        q("UPDATE users SET can_view_revenue = 1 - can_view_revenue WHERE id = ? AND shop_id = ? AND role = 'staff'", [$id, $sid]);
+        flash('Đã cập nhật quyền xem doanh thu.');
     } elseif ($action === 'bookable' && $id) {
         q('UPDATE users SET bookable = 1 - bookable WHERE id = ? AND shop_id = ?', [$id, $sid]);
         flash('Đã cập nhật.');
@@ -60,13 +63,19 @@ layout_start('Nhân viên');
   <?php if (feature('booking')): ?><label>Nhận lịch hẹn<select name="bookable"><option value="1">Có</option><option value="0">Không</option></select></label><?php endif; ?>
   <div><button class="btn">Thêm nhân viên</button></div>
 </form>
+<div class="card hint">🔒 <b>Phân quyền:</b> nhân viên được bán hàng, tạo hóa đơn, thu tiền, xem hóa đơn trong ngày.
+  Nhân viên <b>không</b> xem được doanh thu, báo cáo, hóa đơn ngày cũ và tổng tiền khách đã chi, trừ khi bạn bật cột <b>"Xem doanh thu"</b> cho người đó (VD: quản lý).
+  Chỉ chủ tiệm được sửa giá, hủy hóa đơn, quản lý nhân viên và cài đặt.</div>
 <table class="tbl">
-  <tr><th>Tên</th><th>Điện thoại</th><th>Vai trò</th><?php if (feature('booking')): ?><th>Nhận lịch</th><?php endif; ?><th></th></tr>
+  <tr><th>Tên</th><th>Điện thoại</th><th>Vai trò</th><th>Xem doanh thu</th><?php if (feature('booking')): ?><th>Nhận lịch</th><?php endif; ?><th></th></tr>
   <?php foreach ($rows as $r): ?>
   <tr class="<?= $r['active'] ? '' : 'off' ?>">
     <td><?= h($r['name']) ?></td>
     <td><?= h($r['phone']) ?></td>
     <td><?= $r['role'] === 'owner' ? 'Chủ quán' : 'Nhân viên' ?></td>
+    <td><?php if ($r['role'] === 'owner'): ?><span class="tag paid">Luôn xem được</span><?php else: ?>
+      <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $r['id'] ?>">
+      <button class="link" name="action" value="revenue" title="Bấm để đổi"><?= !empty($r['can_view_revenue']) ? '✅ Được xem' : '🚫 Không' ?></button></form><?php endif; ?></td>
     <?php if (feature('booking')): ?><td><form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $r['id'] ?>">
       <button class="link" name="action" value="bookable"><?= $r['bookable'] ? 'Có' : 'Không' ?></button></form></td><?php endif; ?>
     <td class="r">
