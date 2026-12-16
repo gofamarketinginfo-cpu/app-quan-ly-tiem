@@ -411,3 +411,22 @@ form.qty{display:inline-flex;align-items:center}
 /* v0.8.1: xóa tiệm */
 .danger-zone{border:1px solid #fecaca;background:var(--err-50);margin-top:28px}
 .danger-zone summary{cursor:pointer;font-weight:700;color:var(--err)}
+
+/* v0.9.0: ngành nghề bị khóa + mã QR chuyển khoản */
+.locked-field{display:flex;align-items:center;gap:8px;padding:11px 14px;border:1px solid var(--line,#e5e7eb);border-radius:10px;background:#f3f4f6;color:#374151;font-weight:500}
+.locked-field .lock{margin-left:auto;font-size:14px}
+.bankqr-box{display:flex;gap:22px;align-items:center;flex-wrap:wrap;padding:16px;border:1px dashed #c7d2fe;border-radius:14px;background:#f8f7ff}
+.bankqr{width:240px;background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:14px;text-align:center;border-top:6px solid #4f46e5}
+.bq-shop{font-weight:700;font-size:17px}.bq-title{color:#4f46e5;font-weight:700;font-size:12px;margin:2px 0 6px}
+.bq-img svg{width:100%;height:auto;display:block}
+.bq-bank{font-weight:600;color:#374151}.bq-acc{font-weight:800;font-size:20px;letter-spacing:.5px}.bq-name{font-weight:600;color:#374151}
+.bankqr-side{flex:1;min-width:220px}.small{font-size:13px}
+.inv-qr{margin:12px 0;padding-top:10px;border-top:1px dashed #d1d5db}
+.inv-qr-title{font-weight:700;color:#4f46e5}
+.inv-qr-img{width:200px}.inv-qr-img svg{width:100%;height:auto;display:block}
+@media print{
+  body.print-bankqr main > :not(form),body.print-bankqr form.card > *:not(.bankqr-box){display:none!important}
+  body.print-bankqr .bankqr-box{border:0;background:#fff;justify-content:center}
+  body.print-bankqr .bankqr{width:300px;border-color:#999}
+  .inv-qr-title{color:#000}
+}

@@ -3,8 +3,11 @@
 $shopRow = q('SELECT * FROM shops WHERE id = ?', [$o['shop_id']])->fetch();
 $itemsRows = q('SELECT * FROM order_items WHERE order_id = ?', [$o['id']])->fetchAll();
 $cust = $o['customer_id'] ? q('SELECT name, phone FROM customers WHERE id = ?', [$o['customer_id']])->fetch() : null;
-$qr = ($o['status'] === 'unpaid' || $o['payment_method'] === 'transfer') && $o['status'] !== 'cancelled'
-    ? vietqr_url($shopRow, (int)$o['total'], $o['code']) : null;
+// Mã QR chuyển khoản: in trên mọi hóa đơn (trừ hóa đơn đã hủy) khi tiệm đã nhập tài khoản ngân hàng.
+// Chưa thanh toán hoặc trả bằng chuyển khoản: mã có sẵn số tiền + mã hóa đơn. Đã trả tiền mặt: mã chỉ có tài khoản.
+$qrWithAmount = $o['status'] === 'unpaid' || $o['payment_method'] === 'transfer';
+$qr = $o['status'] !== 'cancelled'
+    ? vietqr_payload($shopRow, $qrWithAmount ? (int)$o['total'] : 0, $qrWithAmount ? $o['code'] : '') : null;
 ?>
 <div class="invoice card">
   <div class="c">
@@ -29,7 +32,18 @@ $qr = ($o['status'] === 'unpaid' || $o['payment_method'] === 'transfer') && $o['
   <p>Thanh toán: <?= $o['payment_method'] === 'transfer' ? 'Chuyển khoản' : 'Tiền mặt' ?> ·
     <b><?= ['paid' => 'Đã thanh toán', 'unpaid' => 'Chưa thanh toán', 'cancelled' => 'Đã hủy'][$o['status']] ?></b></p>
   <?php if ($qr): ?>
-    <div class="c"><img class="qr" src="<?= h($qr) ?>" alt="Mã QR chuyển khoản"><div class="muted">Quét mã bằng app ngân hàng để chuyển khoản</div></div>
+    <div class="c inv-qr">
+      <div class="inv-qr-title"><?= $o['status'] === 'unpaid' ? 'QUÉT MÃ ĐỂ THANH TOÁN ' . money($o['total']) : 'MÃ QR CHUYỂN KHOẢN CỦA TIỆM' ?></div>
+      <div class="qr inv-qr-img" data-payload="<?= h($qr) ?>"></div>
+      <div><b><?= h(BANKS[$shopRow['bank_bin']] ?? '') ?></b> · <b><?= h($shopRow['bank_account']) ?></b></div>
+      <?php if ($shopRow['bank_holder']): ?><div><?= h($shopRow['bank_holder']) ?></div><?php endif; ?>
+      <div class="muted">Quét mã bằng app ngân hàng bất kỳ để chuyển khoản</div>
+    </div>
+    <script src="assets/qrcode.js?v=<?= APP_VERSION ?>"></script>
+    <script>document.querySelectorAll('.inv-qr-img').forEach(function (el) {
+      var q = qrcode(0, 'M'); q.addData(el.dataset.payload); q.make();
+      el.innerHTML = q.createSvgTag({cellSize: 5, margin: 2, scalable: true});
+    });</script>
   <?php endif; ?>
   <?php if ($o['note']): ?><p class="muted">Ghi chú: <?= h($o['note']) ?></p><?php endif; ?>
   <p class="c muted">Cảm ơn quý khách!</p>
