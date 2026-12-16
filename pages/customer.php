@@ -44,6 +44,13 @@ layout_start($c['name']);
 </table><p><a href="<?= url('packages', ['phone' => $c['phone']]) ?>">Trừ buổi / điểm danh →</a></p>
 <?php else: ?><p class="muted">Chưa mua gói nào.</p><?php endif; ?>
 <?php endif; ?>
+<?php if (has_records()): $rt = record_type(); $recs = customer_records($sid, $id); ?>
+<h2><?= h($rt['word']) ?> (<?= count($recs) ?>)</h2>
+<p><a class="btn small" href="<?= url('records', ['new' => 1, 'phone' => $c['phone']]) ?>">+ <?= h($rt['new']) ?></a></p>
+<?php if ($recs): ?><div class="list">
+  <?php foreach ($recs as $r): ?><a class="row" href="<?= url('records', ['id' => $r['id']]) ?>"><b><?= date('d/m/Y', strtotime($r['created_at'])) ?></b><span><?php if ($r['ref']): ?><b class="plate"><?= h($r['ref']) ?></b> <?php endif; ?><?= h(record_summary($r, $rt)) ?></span><?php if ($r['next_date'] && !$r['next_done']): ?><small class="muted">📅 <?= date('d/m', strtotime($r['next_date'])) ?></small><?php endif; ?></a><?php endforeach; ?>
+</div><?php endif; ?>
+<?php endif; ?>
 <h2>Lịch sử mua (<?= count($orders) ?>)</h2>
 <table class="tbl">
   <?php foreach ($orders as $o): ?>
