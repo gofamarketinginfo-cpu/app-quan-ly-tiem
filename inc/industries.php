@@ -118,6 +118,15 @@ const INDUSTRIES = [
             ['Trà đá', 'Đồ uống', 5000, 0], ['Nước ngọt', 'Đồ uống', 15000, 0],
             ['Chè', 'Tráng miệng', 20000, 0],
         ],
+        'kitchen' => true,
+        // Lựa chọn mẫu: [size, thêm (topping), ghi chú nhanh, nơi làm]
+        'sample_opts' => [
+            'Phở bò' => ['Tô thường, Tô đặc biệt +15000', 'Thêm thịt +15000, Thêm bánh +5000, Trứng trần +5000', 'Không hành, Ít bánh, Nhiều nước', 'kitchen'],
+            'Cơm sườn' => ['', 'Thêm trứng +6000, Thêm chả +8000, Thêm cơm +5000', 'Ít cơm, Không mỡ hành', 'kitchen'],
+            'Lẩu thái' => ['Nồi nhỏ, Nồi lớn +100000', '', 'Ít cay, Cay vừa, Cay nhiều', 'kitchen'],
+            'Trà đá' => ['', '', '', 'bar'],
+            'Nước ngọt' => ['', '', '', 'none'],
+        ],
     ],
     'cafe' => [
         'name' => 'Cà phê / Trà sữa', 'icon' => '☕', 'group' => 'food',
@@ -132,6 +141,16 @@ const INDUSTRIES = [
             ['Bạc xỉu', 'Cà phê', 30000, 0], ['Trà đào', 'Trà', 35000, 0],
             ['Trà sữa trân châu', 'Trà sữa', 35000, 0], ['Sinh tố bơ', 'Đá xay - Sinh tố', 40000, 0],
             ['Bánh ngọt', 'Bánh', 30000, 0],
+        ],
+        'kitchen' => true, 'station_default' => 'bar',
+        'sample_opts' => [
+            'Cà phê đen' => ['', '', 'Ít đá, Không đá, Ít đường, Không đường, Nóng', 'bar'],
+            'Cà phê sữa' => ['', 'Thêm shot +10000', 'Ít đá, Không đá, Ít sữa, Nóng', 'bar'],
+            'Bạc xỉu' => ['', '', 'Ít đá, Ít ngọt, Nóng', 'bar'],
+            'Trà đào' => ['M, L +7000', 'Thêm đào +10000, Thạch +5000', 'Ít đá, Ít đường', 'bar'],
+            'Trà sữa trân châu' => ['M, L +7000', 'Trân châu đen +5000, Trân châu trắng +7000, Pudding +8000, Kem cheese +10000', '50% đường, 70% đường, 100% đường, Ít đá, Không đá', 'bar'],
+            'Sinh tố bơ' => ['M, L +8000', 'Thêm sữa chua +8000', 'Ít ngọt, Không sữa đặc', 'bar'],
+            'Bánh ngọt' => ['', '', '', 'none'],
         ],
     ],
 

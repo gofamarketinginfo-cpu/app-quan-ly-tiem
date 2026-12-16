@@ -127,17 +127,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ((int)$old['price'] !== $price) {
             log_activity('price', '"' . $name . '": ' . money($old['price']) . ' → ' . money($price));
         }
+        $savedId = $id;
         flash('Đã cập nhật "' . $name . '".');
     } else {
         q('INSERT INTO products (shop_id, name, price, duration_min, category, is_service, image, description, barcode, unit, cost, track_stock, min_stock, is_material, pkg_sessions, pkg_days, pkg_service_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
             [$sid, $name, $price, $dur, $cat ?: null, $isService, $image, $desc ?: null, $barcode, $unit, $cost, $track, $minStock, $isMaterial, $pkgSes, $pkgDays, $pkgSvc]);
         $newId = (int)db()->lastInsertId();
+        $savedId = $newId;
         $opening = qty_parse(post('opening_stock'));
         if ($track && $opening > 0) {
             stock_move($sid, $newId, 'adjust', $opening, $cost, null, null, 'Tồn đầu kỳ');
         }
         log_activity('product', 'Thêm "' . $name . '" giá ' . money($price));
         flash('Đã thêm "' . $name . '".');
+    }
+    if (has_kitchen() && !$isMaterial) {
+        // Ăn uống: size / topping / ghi chú nhanh + nơi làm món
+        $opts = ['size' => opt_parse(post('opt_size')), 'extra' => opt_parse(post('opt_extra')), 'note' => opt_parse(post('opt_note'), false)];
+        $st = array_key_exists(post('station'), STATIONS) ? post('station') : 'kitchen';
+        q('UPDATE products SET options = ?, station = ? WHERE id = ? AND shop_id = ?',
+            [$opts['size'] || $opts['extra'] || $opts['note'] ? json_encode($opts, JSON_UNESCAPED_UNICODE) : null, $st, $savedId, $sid]);
     }
     redirect(url('products'));
 }
@@ -206,6 +215,17 @@ layout_start($title);
       <label>Mỗi buổi dùng cho<select name="pkg_service_id"><option value="">Dịch vụ bất kỳ</option>
         <?php foreach ($rows as $sv) if ($sv['is_service'] && $sv['active'] && !is_package($sv)): ?><option value="<?= $sv['id'] ?>" <?= (int)($edit['pkg_service_id'] ?? 0) === (int)$sv['id'] ? 'selected' : '' ?>><?= h($sv['name']) ?></option><?php endif; ?>
       </select></label>
+    </div>
+  </div>
+  <?php endif; ?>
+  <?php if (has_kitchen()): $po = $edit ? product_options($edit) : ['size' => [], 'extra' => [], 'note' => []]; ?>
+  <div class="wide sellonly optedit">
+    <b>Size, topping, ghi chú</b> <small class="muted">(cách nhau bằng dấu phẩy; giá cộng thêm ghi sau dấu +, VD: <i>L +7000</i>)</small>
+    <div class="grid2">
+      <label>Size (khách chọn 1)<input name="opt_size" value="<?= h(opt_text($po['size'])) ?>" placeholder="VD: M, L +7000"></label>
+      <label>Thêm / topping (chọn nhiều)<input name="opt_extra" value="<?= h(opt_text($po['extra'])) ?>" placeholder="VD: Trân châu +5000, Thêm trứng +6000"></label>
+      <label>Ghi chú nhanh (không tính tiền)<input name="opt_note" value="<?= h(opt_text($po['note'])) ?>" placeholder="VD: Ít đá, Ít đường, Không hành"></label>
+      <label>Làm ở<select name="station"><?php foreach (STATIONS as $k => $v): ?><option value="<?= $k ?>" <?= ($edit['station'] ?? ($ind['station_default'] ?? 'kitchen')) === $k ? 'selected' : '' ?>><?= h($v) ?></option><?php endforeach; ?></select></label>
     </div>
   </div>
   <?php endif; ?>

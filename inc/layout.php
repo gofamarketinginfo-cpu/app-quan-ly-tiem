@@ -52,6 +52,7 @@ function icon(string $name): string
         'truck' => '<path d="M1 4h13v12H1zM14 8h4l3 4v4h-7"/><circle cx="5.5" cy="18.5" r="2"/><circle cx="17.5" cy="18.5" r="2"/>',
         'book' => '<path d="M4 4a2 2 0 0 1 2-2h13v18H6a2 2 0 0 0-2 2z"/><path d="M4 20V4M9 7h6M9 11h6"/>',
         'file' => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
+        'chef' => '<path d="M6 13.9A4 4 0 0 1 7 6a5 5 0 0 1 10 0 4 4 0 0 1 1 7.9V20H6z"/><path d="M6 17h12"/>',
         'more' => '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
     ];
     return '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . ($p[$name] ?? '') . '</svg>';
@@ -146,7 +147,11 @@ function layout_start(string $title, bool $nav = true): void
     if (!empty($ind['qr'])) {
         $defs['live'] = ['Đơn gọi', 'bell'];
     }
-    $defs += ['pos' => ['Bán hàng', 'cart'], 'orders' => ['Hóa đơn', 'receipt']];
+    $defs += ['pos' => ['Bán hàng', 'cart']];
+    if (!empty($ind['kitchen'])) {
+        $defs['kitchen'] = ['Bếp / Pha chế', 'chef'];
+    }
+    $defs['orders'] = ['Hóa đơn', 'receipt'];
     if (has_delivery($shop)) {
         $defs['deliveries'] = [delivery_word($shop), 'truck'];
     }
@@ -218,6 +223,7 @@ function layout_start(string $title, bool $nav = true): void
   var ctx = null, KEY = 'qlq_last_<?= (int)$shop['id'] ?>';
   window.qlqUnlockSound = function () { try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); ctx.resume(); } catch (e) {} };
   document.addEventListener('click', window.qlqUnlockSound, {once: true});
+  window.qlqBeep = function () { beep(); };
   function beep() {
     if (!ctx) return;
     [0, 0.25, 0.5].forEach(function (t) {

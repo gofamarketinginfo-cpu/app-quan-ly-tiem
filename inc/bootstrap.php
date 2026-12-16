@@ -5,7 +5,7 @@ date_default_timezone_set('Asia/Ho_Chi_Minh');
 mb_internal_encoding('UTF-8');
 
 define('APP_ROOT', dirname(__DIR__));
-define('APP_VERSION', '1.4.0');
+define('APP_VERSION', '1.5.0');
 // Ảnh tải lên: dung lượng tối đa và cạnh dài nhất sau khi thu nhỏ
 const IMG_MAX_BYTES = 3 * 1024 * 1024;
 const IMG_MAX_SIDE = 800;
@@ -43,6 +43,7 @@ require APP_ROOT . '/inc/stock.php';
 require APP_ROOT . '/inc/packages.php';
 require APP_ROOT . '/inc/debt.php';
 require APP_ROOT . '/inc/records.php';
+require APP_ROOT . '/inc/fnb.php';
 
 ini_set('display_errors', defined('APP_DEBUG') && APP_DEBUG ? '1' : '0');
 error_reporting(E_ALL);
@@ -292,7 +293,7 @@ function can_see_money(): bool
 }
 
 /** Trang chứa doanh thu, hóa đơn, khách hàng: quản trị hệ thống không được vào. */
-const SUPPORT_BLOCKED_PAGES = ['orders', 'order', 'report', 'customers', 'customer', 'pos', 'live', 'bookings', 'log', 'export', 'account', 'stock', 'cashbook', 'shift', 'packages', 'debts', 'deliveries', 'records'];
+const SUPPORT_BLOCKED_PAGES = ['orders', 'order', 'report', 'customers', 'customer', 'pos', 'live', 'bookings', 'log', 'export', 'account', 'stock', 'cashbook', 'shift', 'packages', 'debts', 'deliveries', 'records', 'kitchen'];
 
 function sid(): int
 {
@@ -332,6 +333,12 @@ function seed_samples(int $shopId, string $industry): int
             [$shopId, $name, $cat, $price, $dur, $isService, guess_preset($name, $industry)]);
         $newId = (int)db()->lastInsertId();
         $n++;
+        // Ăn uống: size / topping / ghi chú nhanh / nơi làm (bếp, pha chế)
+        if (!empty(INDUSTRIES[$industry]['kitchen'])) {
+            [$sz, $ex, $nt, $st] = INDUSTRIES[$industry]['sample_opts'][$name] ?? ['', '', '', INDUSTRIES[$industry]['station_default'] ?? 'kitchen'];
+            $opts = ['size' => opt_parse($sz), 'extra' => opt_parse($ex), 'note' => opt_parse($nt, false)];
+            q('UPDATE products SET options = ?, station = ? WHERE id = ?', [$sz . $ex . $nt !== '' ? json_encode($opts, JSON_UNESCAPED_UNICODE) : null, $st, $newId]);
+        }
         // Gói nhiều buổi / thẻ có hạn: [số buổi, số ngày, tên dịch vụ được trừ]
         if (!empty($row[5]) && !empty(INDUSTRIES[$industry]['packages'])) {
             [$ses, $days, $svc] = $row[5];
@@ -593,7 +600,7 @@ const LOG_ACTIONS = [
     'login' => 'Đăng nhập', 'order_new' => 'Tạo hóa đơn', 'order_paid' => 'Thu tiền', 'discount' => 'Giảm giá',
     'item_remove' => 'Bớt / xóa món', 'order_cancel' => 'Hủy hóa đơn', 'price' => 'Đổi giá', 'product' => 'Danh mục',
     'staff' => 'Nhân viên', 'bank' => 'Tài khoản ngân hàng', 'settings' => 'Cài đặt', 'password' => 'Mật khẩu',
-    'export' => 'Xuất dữ liệu', 'support' => 'Quản trị hỗ trợ', 'stock' => 'Kho hàng', 'cash' => 'Thu chi', 'shift' => 'Ca làm việc', 'package' => 'Gói / thẻ', 'debt' => 'Công nợ', 'payment' => 'Thu cọc / thu nợ', 'delivery' => 'Giao hàng', 'record' => 'Hồ sơ khách',
+    'export' => 'Xuất dữ liệu', 'support' => 'Quản trị hỗ trợ', 'stock' => 'Kho hàng', 'cash' => 'Thu chi', 'shift' => 'Ca làm việc', 'package' => 'Gói / thẻ', 'debt' => 'Công nợ', 'payment' => 'Thu cọc / thu nợ', 'delivery' => 'Giao hàng', 'record' => 'Hồ sơ khách', 'table' => 'Chuyển / gộp / tách bàn',
 ];
 
 /** Ghi nhật ký hoạt động của tiệm (ai làm gì, lúc nào). Không bao giờ làm hỏng thao tác chính. */
@@ -683,6 +690,7 @@ function add_to_table_order(int $sid, string $table, array $lines, string $sourc
             [$oid, $pid, $name, $price, $qty, $price * $qty, $markNew ? 1 : 0, $itemNote ?: null]);
     }
     recalc_order($oid);
+    kitchen_queue($oid);
     db()->commit();
     return q('SELECT * FROM orders WHERE id = ?', [$oid])->fetch();
 }

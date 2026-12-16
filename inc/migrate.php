@@ -3,7 +3,7 @@
  * Nâng cấp database. Chạy nhiều lần vẫn an toàn, không xóa dữ liệu.
  * schema.sql = cấu trúc bản 0.1.0; các bước dưới đây nâng lên bản mới nhất.
  */
-const SCHEMA_VERSION = 11;
+const SCHEMA_VERSION = 12;
 
 function mig_column_exists(PDO $pdo, string $table, string $col): bool
 {
@@ -379,6 +379,32 @@ function run_migrations(PDO $pdo): array
             KEY idx_next (shop_id, next_date)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
         $done[] = 'Nâng database lên phiên bản 11 (hồ sơ từng lần khách đến).';
+    }
+
+    if ($ver < 12) {
+        // Ăn uống: size / topping, màn hình bếp & pha chế, chuyển / gộp / tách bàn
+        $alters = [
+            ['products', 'options', 'ADD options TEXT DEFAULT NULL'],
+            ['products', 'station', "ADD station ENUM('kitchen','bar','none') NOT NULL DEFAULT 'kitchen'"],
+            ['order_items', 'prep', "ADD prep ENUM('none','wait','done') DEFAULT NULL"],
+            ['order_items', 'station', "ADD station ENUM('kitchen','bar','none') DEFAULT NULL"],
+            ['order_items', 'prep_at', 'ADD prep_at DATETIME DEFAULT NULL'],
+            ['order_items', 'done_at', 'ADD done_at DATETIME DEFAULT NULL'],
+        ];
+        foreach ($alters as [$t, $c, $sql]) {
+            if (!mig_column_exists($pdo, $t, $c)) {
+                $pdo->exec("ALTER TABLE $t $sql");
+            }
+        }
+        // Món cũ không đưa vào màn hình bếp
+        $pdo->exec("UPDATE order_items SET prep = 'none' WHERE prep IS NULL");
+        // Quán cà phê: mặc định làm ở quầy pha chế; nhà hàng: đồ uống ở pha chế
+        $pdo->exec("UPDATE products p JOIN shops s ON s.id = p.shop_id SET p.station = 'bar' WHERE s.industry = 'cafe'");
+        $pdo->exec("UPDATE products p JOIN shops s ON s.id = p.shop_id SET p.station = 'bar' WHERE s.industry = 'restaurant' AND (p.category LIKE BINARY '%uống%' OR p.category LIKE BINARY '%Nước%' OR p.category LIKE BINARY '%nước%')");
+        if (!(int)$pdo->query("SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'order_items' AND INDEX_NAME = 'idx_prep'")->fetchColumn()) {
+            $pdo->exec('ALTER TABLE order_items ADD KEY idx_prep (prep, prep_at)');
+        }
+        $done[] = 'Nâng database lên phiên bản 12 (phiếu bếp, topping, chuyển bàn).';
     }
 
     $pdo->prepare("REPLACE INTO settings (k, v) VALUES ('schema_version', ?)")->execute([(string)SCHEMA_VERSION]);

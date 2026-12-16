@@ -81,6 +81,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($a === 'del' || $qty <= 0) {
                 q('DELETE FROM order_items WHERE id = ?', [$it['id']]);
                 log_activity('item_remove', 'Xóa ' . $it['qty'] . ' x ' . $it['name'] . ' (' . money($it['amount']) . ') khỏi ' . $o['code'], $id);
+            } elseif ($a === 'inc' && $it['prep'] === 'done') {
+                // Món đã ra: gọi thêm 1 phần thành dòng mới để bếp làm tiếp
+                q('INSERT INTO order_items (order_id, product_id, name, price, qty, amount, note) VALUES (?,?,?,?,1,?,?)',
+                    [$id, $it['product_id'], $it['name'], $it['price'], $it['price'], $it['note']]);
+                kitchen_queue($id);
             } else {
                 q('UPDATE order_items SET qty = ?, amount = price * ? WHERE id = ?', [$qty, $qty, $it['id']]);
                 if ($a === 'dec') {
@@ -96,9 +101,62 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             q('INSERT INTO order_items (order_id, product_id, name, price, qty, amount) VALUES (?,?,?,?,?,?)',
                 [$id, $p['id'], $p['name'], $p['price'], $qty, $p['price'] * $qty]);
             recalc_order($id);
+            kitchen_queue($id);
         }
     } elseif ($editable && $a === 'table' && uses_seats()) {
-        q('UPDATE orders SET table_no = ? WHERE id = ?', [post('table_no') !== '' ? mb_substr(post('table_no'), 0, 20) : null, $id]);
+        $to = post('table_no') !== '' ? mb_substr(post('table_no'), 0, 20) : null;
+        $target = $to !== null ? other_open_order($sid, $to, $id) : null;
+        if ($target && feature('tables') && (int)$target['prepaid'] === 0 && (int)$o['prepaid'] === 0) {
+            // Bàn mới đang có khách: gộp hóa đơn này vào hóa đơn của bàn đó
+            db()->beginTransaction();
+            q('UPDATE order_items SET order_id = ? WHERE order_id = ?', [$target['id'], $id]);
+            q('UPDATE orders SET discount = discount + ?, customer_id = COALESCE(customer_id, ?), note = NULLIF(CONCAT_WS(" | ", note, ?), "") WHERE id = ?',
+                [(int)$o['discount'], $o['customer_id'], $o['note'], $target['id']]);
+            q("UPDATE orders SET status = 'cancelled', discount = 0, note = ?, updated_at = NOW() WHERE id = ?",
+                ['Đã gộp vào ' . seat_word() . ' ' . $to . ' (' . $target['code'] . ')', $id]);
+            recalc_order($id);
+            recalc_order((int)$target['id']);
+            db()->commit();
+            log_activity('table', 'Gộp ' . $o['code'] . ($o['table_no'] ? ' (' . seat_word() . ' ' . $o['table_no'] . ')' : '') . ' vào ' . $target['code'] . ' (' . seat_word() . ' ' . $to . ')', (int)$target['id']);
+            flash('Đã gộp vào ' . seat_word() . ' ' . $to . ' (' . $target['code'] . ').');
+            redirect(url('order', ['id' => $target['id']]));
+        }
+        q('UPDATE orders SET table_no = ?, updated_at = NOW() WHERE id = ?', [$to, $id]);
+        if ((string)$to !== (string)$o['table_no']) {
+            log_activity('table', 'Chuyển ' . $o['code'] . ' từ ' . ($o['table_no'] ? seat_word() . ' ' . $o['table_no'] : 'không bàn') . ' sang ' . ($to !== null ? seat_word() . ' ' . $to : 'không bàn'), $id);
+            flash('Đã chuyển sang ' . ($to !== null ? seat_word() . ' ' . $to : 'không chọn ' . mb_strtolower(seat_word())) . '.');
+        }
+    } elseif ($editable && $a === 'split' && feature('tables') && (int)$o['prepaid'] === 0) {
+        // Tách một phần món sang bàn khác / hóa đơn riêng
+        $to = post('split_to');
+        $moves = [];
+        foreach ((array)($_POST['split'] ?? []) as $itemId => $q) {
+            $q = (int)$q;
+            $it = $q > 0 ? q('SELECT * FROM order_items WHERE id = ? AND order_id = ?', [(int)$itemId, $id])->fetch() : null;
+            if ($it) {
+                $moves[] = [$it, min($q, (int)$it['qty'])];
+            }
+        }
+        $all = array_sum(array_map(fn($m) => $m[1], $moves)) >= (int)q('SELECT COALESCE(SUM(qty),0) FROM order_items WHERE order_id = ?', [$id])->fetchColumn();
+        if (!$moves) {
+            flash('Chọn số lượng món cần tách.', 'err');
+        } elseif ($all) {
+            flash('Không tách hết được. Muốn chuyển cả hóa đơn thì dùng "Chuyển / gộp ' . mb_strtolower(seat_word()) . '".', 'err');
+        } else {
+            $toTable = $to === '_same' ? $o['table_no'] : ($to !== '' ? mb_substr($to, 0, 20) : null);
+            db()->beginTransaction();
+            $target = $to !== '_same' && $toTable !== null ? other_open_order($sid, $toTable, $id) : null;
+            $tid = $target && (int)$target['prepaid'] === 0 ? (int)$target['id'] : new_open_order($sid, $toTable, $to === '_same' ? ($o['customer_id'] ?: null) : null, (int)current_user()['id']);
+            foreach ($moves as [$it, $q]) {
+                move_item($it, $tid, $q);
+            }
+            recalc_order($id);
+            recalc_order($tid);
+            db()->commit();
+            $t = q('SELECT code FROM orders WHERE id = ?', [$tid])->fetch();
+            log_activity('table', 'Tách ' . array_sum(array_map(fn($m) => $m[1], $moves)) . ' món từ ' . $o['code'] . ' sang ' . $t['code'] . ($toTable ? ' (' . seat_word() . ' ' . $toTable . ')' : ''), $tid);
+            flash('Đã tách sang ' . $t['code'] . ($toTable ? ' · ' . seat_word() . ' ' . $toTable : '') . '. Hóa đơn đó nằm trong danh sách Hóa đơn / Đơn gọi.');
+        }
     }
     redirect(url('order', ['id' => $id]));
 }
@@ -164,7 +222,7 @@ layout_start('Hóa đơn ' . $o['code']);
     <?php if ($o['note']): ?><p class="note">📝 <?= h($o['note']) ?></p><?php endif; ?>
     <?php foreach ($items as $it): ?>
       <div class="line <?= $it['is_new'] ? 'newline' : '' ?>">
-        <span><?= $it['is_new'] ? '🆕 ' : '' ?><?= h($it['name']) ?><br><small class="muted"><?= money($it['price']) ?></small></span>
+        <span><?= $it['is_new'] ? '🆕 ' : '' ?><?= h($it['name']) ?><?= $it['prep'] === 'wait' ? ' <span class="tag pending">đang làm</span>' : ($it['prep'] === 'done' ? ' <span class="tag done">đã ra</span>' : '') ?><br><small class="muted"><?= money($it['price']) ?><?= $it['note'] ? ' · 📝 ' . h($it['note']) : '' ?></small></span>
         <form method="post" class="qty"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="item" value="<?= $it['id'] ?>">
           <button name="action" value="dec"<?= can_remove_items() ? '' : ' disabled title="Chủ tiệm đã tắt quyền bớt món"' ?>>−</button><?= (int)$it['qty'] ?><button name="action" value="inc">+</button></form>
         <b><?= money($it['amount']) ?></b>
@@ -175,11 +233,29 @@ layout_start('Hóa đơn ' . $o['code']);
       <select name="product_id"><?php foreach ($products as $p): ?><option value="<?= $p['id'] ?>"><?= h($p['name']) ?> · <?= money($p['price']) ?></option><?php endforeach; ?></select>
       <input type="number" name="qty" value="1" min="1" max="99" class="mini">
       <button class="btn small">+ Thêm</button></form>
-    <?php if (uses_seats() && $shop['table_count'] > 0): ?>
+    <?php if (uses_seats() && $shop['table_count'] > 0):
+        $busy = q("SELECT table_no FROM orders WHERE shop_id = ? AND status = 'unpaid' AND table_no IS NOT NULL AND id <> ? AND created_at >= NOW() - INTERVAL 12 HOUR", [$sid, $id])->fetchAll(PDO::FETCH_COLUMN);
+        $sw = mb_strtolower(seat_word()); ?>
     <form method="post" class="addline"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="action" value="table">
-      <select name="table_no"><option value="">Không chọn <?= mb_strtolower(seat_word()) ?></option>
-        <?php for ($i = 1; $i <= (int)$shop['table_count']; $i++): ?><option value="<?= $i ?>" <?= (string)$o['table_no'] === (string)$i ? 'selected' : '' ?>><?= h(seat_word() . ' ' . $i) ?></option><?php endfor; ?>
-      </select><button class="btn small alt">Đổi <?= mb_strtolower(seat_word()) ?></button></form>
+      <select name="table_no"><option value="">Không chọn <?= $sw ?></option>
+        <?php for ($i = 1; $i <= (int)$shop['table_count']; $i++): ?><option value="<?= $i ?>" <?= (string)$o['table_no'] === (string)$i ? 'selected' : '' ?>><?= h(seat_word() . ' ' . $i) ?><?= in_array((string)$i, $busy, true) ? ' (đang có khách: gộp vào)' : '' ?></option><?php endfor; ?>
+      </select><button class="btn small alt" onclick="return !/gộp/.test(this.form.table_no.selectedOptions[0].text) || confirm('Bàn này đang có khách. Gộp hóa đơn này vào bàn đó?')"><?= feature('tables') ? 'Chuyển / gộp ' . $sw : 'Đổi ' . $sw ?></button></form>
+    <?php if (feature('tables') && (int)$o['prepaid'] === 0 && array_sum(array_column($items, 'qty')) > 1): ?>
+    <details class="splitbox"><summary>✂️ Tách món sang <?= $sw ?> khác / tách hóa đơn</summary>
+      <form method="post"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="action" value="split">
+        <?php foreach ($items as $it): ?>
+        <label class="splitrow"><span><?= h($it['name']) ?> <small class="muted">(có <?= (int)$it['qty'] ?>)</small></span>
+          <select name="split[<?= $it['id'] ?>]"><?php for ($q = 0; $q <= (int)$it['qty']; $q++): ?><option value="<?= $q ?>"><?= $q ? 'Tách ' . $q : '—' ?></option><?php endfor; ?></select></label>
+        <?php endforeach; ?>
+        <label>Tách sang<select name="split_to">
+          <?php if ($o['table_no']): ?><option value="_same">Hóa đơn riêng, vẫn <?= h(seat_word() . ' ' . $o['table_no']) ?> (khách trả riêng)</option><?php endif; ?>
+          <?php for ($i = 1; $i <= (int)$shop['table_count']; $i++): if ((string)$i === (string)$o['table_no']) continue; ?><option value="<?= $i ?>"><?= h(seat_word() . ' ' . $i) ?><?= in_array((string)$i, $busy, true) ? ' (đang có khách: thêm vào)' : '' ?></option><?php endfor; ?>
+          <option value="">Mang về / không chọn <?= $sw ?></option>
+        </select></label>
+        <button class="btn small">Tách món</button>
+      </form>
+    </details>
+    <?php endif; ?>
     <?php endif; ?>
   </div>
   <?php if ((int)$o['prepaid'] === 0): ?>
