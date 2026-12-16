@@ -86,7 +86,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <header class="bhead">
   <div class="bicon"><?= industry($shop)['icon'] ?></div>
   <h1><?= h($shop['name']) ?></h1>
-  <p>Đặt lịch online<?php if ($shop['address']): ?> · <?= h($shop['address']) ?><?php endif; ?></p>
+  <p>Đặt <?= h(mb_strtolower(industry($shop)['booking_word'])) ?> online<?php if ($shop['address']): ?> · <?= h($shop['address']) ?><?php endif; ?></p>
 </header>
 <main class="wrap narrow">
 
@@ -118,7 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       <?php endforeach; ?>
     </div>
     <?php if (count($staffList) > 1): ?>
-    <label>Nhân viên
+    <label><?= h(industry($shop)['staff_word']) ?>
       <select name="staff_id" id="staff"><option value="0">Bất kỳ</option>
         <?php foreach ($staffList as $s): ?><option value="<?= $s['id'] ?>"><?= h($s['name']) ?></option><?php endforeach; ?>
       </select>

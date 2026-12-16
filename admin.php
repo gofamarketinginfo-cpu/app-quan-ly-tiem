@@ -276,7 +276,7 @@ if ($a === 'shops') {
     <h1>Danh sách tiệm (<?= count($rows) ?>)</h1>
     <form class="filter wrapf"><input type="hidden" name="a" value="shops">
       <input name="s" value="<?= h($s) ?>" placeholder="Tên tiệm hoặc SĐT">
-      <select name="industry"><option value="">Mọi ngành</option><?php foreach (INDUSTRIES as $k => $it): ?><option value="<?= $k ?>" <?= ($_GET['industry'] ?? '') === $k ? 'selected' : '' ?>><?= h($it['name']) ?></option><?php endforeach; ?></select>
+      <select name="industry"><?= industry_options($_GET['industry'] ?? '', true) ?></select>
       <select name="plan"><option value="">Mọi gói</option><?php foreach (PLAN_NAMES as $k => $n): ?><option value="<?= $k ?>" <?= ($_GET['plan'] ?? '') === $k ? 'selected' : '' ?>><?= h($n) ?></option><?php endforeach; ?></select>
       <select name="status"><option value="">Mọi trạng thái</option><option value="active" <?= ($_GET['status'] ?? '') === 'active' ? 'selected' : '' ?>>Hoạt động</option><option value="locked" <?= ($_GET['status'] ?? '') === 'locked' ? 'selected' : '' ?>>Đã khóa</option></select>
       <button class="btn small">Lọc</button></form>
@@ -319,7 +319,7 @@ if ($a === 'shop') {
     <form method="post" class="card grid"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="action" value="save_shop">
       <h3>Thông tin tiệm</h3>
       <label>Tên tiệm<input name="name" required value="<?= h($shop['name']) ?>"></label>
-      <label>Ngành<select name="industry"><?php foreach (INDUSTRIES as $k => $it): ?><option value="<?= $k ?>" <?= $shop['industry'] === $k ? 'selected' : '' ?>><?= $it['icon'] ?> <?= h($it['name']) ?></option><?php endforeach; ?></select></label>
+      <label>Ngành<select name="industry"><?= industry_options($shop['industry']) ?></select></label>
       <label>Số điện thoại<input name="phone" value="<?= h($shop['phone']) ?>"></label>
       <label>Link đặt lịch (book.php?s=...)<input name="slug" value="<?= h($shop['slug']) ?>"></label>
       <label class="wide">Địa chỉ<input name="address" value="<?= h($shop['address']) ?>"></label>
@@ -349,7 +349,7 @@ if ($a === 'new') {
     <h1>Tạo tiệm cho khách</h1>
     <p class="muted">Dùng khi bạn setup giúp chủ tiệm. Chủ tiệm đăng nhập bằng số điện thoại và mật khẩu bạn đặt.</p>
     <form method="post" class="card grid"><?= csrf_field() ?><input type="hidden" name="action" value="create_shop">
-      <label>Ngành<select name="industry"><?php foreach (INDUSTRIES as $k => $it): ?><option value="<?= $k ?>"><?= $it['icon'] ?> <?= h($it['name']) ?></option><?php endforeach; ?></select></label>
+      <label>Ngành<select name="industry"><?= industry_options() ?></select></label>
       <label>Tên tiệm<input name="name" required></label>
       <label>Tên chủ tiệm<input name="owner_name" required></label>
       <label>SĐT chủ tiệm (đăng nhập)<input name="phone" inputmode="tel" required></label>
@@ -379,7 +379,7 @@ if ($a === 'settings') {
     <form method="post" class="card grid"><?= csrf_field() ?><input type="hidden" name="action" value="settings">
       <h3>Thương hiệu (hiện trên trang chủ)</h3>
       <label>Tên thương hiệu<input name="brand_name" value="<?= h(setting('brand_name')) ?>" placeholder="Quản Lý Quán"></label>
-      <label class="wide">Khẩu hiệu<input name="tagline" value="<?= h(setting('tagline')) ?>" placeholder="Phần mềm quản lý miễn phí cho tiệm nail, salon tóc, spa, nhà hàng, quán cà phê"></label>
+      <label class="wide">Khẩu hiệu<input name="tagline" value="<?= h(setting('tagline')) ?>" placeholder="Phần mềm quản lý bán hàng miễn phí cho cửa hàng, quán ăn, salon, phòng khám, phòng tập"></label>
       <label>Hotline hỗ trợ<input name="hotline" value="<?= h(setting('hotline')) ?>"></label>
       <label>SĐT Zalo hỗ trợ<input name="zalo" value="<?= h(setting('zalo')) ?>"></label>
       <label>Giá gói Cơ bản (đ/tháng)<input name="price_basic" value="<?= h(setting('price_basic')) ?>" placeholder="99.000"></label>

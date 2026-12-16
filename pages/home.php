@@ -4,7 +4,7 @@ if (current_user()) {
 }
 $hotline = setting('hotline');
 $zalo = setting('zalo');
-$tagline = setting('tagline', 'Phần mềm quản lý miễn phí cho tiệm nail, salon tóc, spa, nhà hàng, quán cà phê');
+$tagline = setting('tagline', 'Phần mềm quản lý bán hàng miễn phí cho cửa hàng, quán ăn, salon, phòng khám, phòng tập');
 ?><!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -42,9 +42,14 @@ $tagline = setting('tagline', 'Phần mềm quản lý miễn phí cho tiệm na
 <main class="wrap">
   <section class="sec">
     <div class="sec-head"><span class="kicker">Dành cho mọi tiệm nhỏ</span><h2>Chọn ngành của bạn</h2><p>Mỗi ngành có sẵn chức năng và dịch vụ mẫu phù hợp, bắt đầu dùng ngay.</p></div>
-    <div class="industries">
-      <?php foreach (INDUSTRIES as $k => $it): ?>
-        <a class="ind" href="<?= url('register', ['nganh' => $k]) ?>"><span><i><?= $it['icon'] ?></i><?= h($it['name']) ?></span></a>
+    <div class="indgroups">
+      <?php foreach (industries_by_group() as $g => $list): ?>
+        <div class="indgroup">
+          <div class="indgroup-head"><i><?= INDUSTRY_GROUPS[$g]['icon'] ?></i><h3><?= h(INDUSTRY_GROUPS[$g]['name']) ?></h3></div>
+          <?php foreach ($list as $k => $it): ?>
+            <a class="indrow" href="<?= url('register', ['nganh' => $k]) ?>"><i><?= $it['icon'] ?></i><span><b><?= h($it['name']) ?></b><small><?= h($it['desc']) ?></small></span><em>→</em></a>
+          <?php endforeach; ?>
+        </div>
       <?php endforeach; ?>
     </div>
   </section>
@@ -54,7 +59,7 @@ $tagline = setting('tagline', 'Phần mềm quản lý miễn phí cho tiệm na
     <div class="features">
       <div class="card"><div class="fi">🧾</div><b>Bán hàng nhanh</b><p>Bấm chọn dịch vụ, món, tính tiền, giảm giá. Hóa đơn in được hoặc gửi link qua Zalo.</p></div>
       <div class="card"><div class="fi">📱</div><b>QR chuyển khoản</b><p>Hóa đơn tự hiện mã VietQR đúng số tiền, khách quét là chuyển, không nhầm lẫn.</p></div>
-      <div class="card"><div class="fi">📅</div><b>Đặt lịch online</b><p>Tiệm nail, tóc, spa có link đặt lịch riêng. Khách tự chọn dịch vụ, thợ, giờ trống.</p></div>
+      <div class="card"><div class="fi">📅</div><b>Đặt lịch online</b><p>Salon, spa, phòng khám, phòng tập, tiệm sửa xe có link đặt lịch riêng. Khách tự chọn dịch vụ, người làm, giờ trống.</p></div>
       <div class="card"><div class="fi">🍽️</div><b>Gọi món bằng QR</b><p>Mỗi bàn có mã QR riêng. Khách quét, tự chọn món, tiệm nhận đơn ngay trên điện thoại.</p></div>
       <div class="card"><div class="fi">👥</div><b>Khách hàng</b><p>Lưu khách theo số điện thoại, xem lịch sử, bấm một nút để nhắn Zalo.</p></div>
       <div class="card"><div class="fi">📊</div><b>Doanh thu</b><p>Xem doanh thu theo ngày, tiền mặt và chuyển khoản, món bán chạy.</p></div>

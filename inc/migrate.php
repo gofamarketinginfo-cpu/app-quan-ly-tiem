@@ -3,7 +3,7 @@
  * Nâng cấp database. Chạy nhiều lần vẫn an toàn, không xóa dữ liệu.
  * schema.sql = cấu trúc bản 0.1.0; các bước dưới đây nâng lên bản mới nhất.
  */
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 function mig_column_exists(PDO $pdo, string $table, string $col): bool
 {
@@ -104,6 +104,12 @@ function run_migrations(PDO $pdo): array
             $pdo->exec('ALTER TABLE products ADD description VARCHAR(255) DEFAULT NULL');
         }
         $done[] = 'Nâng database lên phiên bản 4 (ảnh và mô tả cho dịch vụ / món).';
+    }
+
+    if ($ver < 5) {
+        // Bỏ ngành Barber: gộp vào Salon tóc (giữ nguyên dịch vụ, khách, hóa đơn, lịch hẹn)
+        $pdo->exec("UPDATE shops SET industry = 'hair' WHERE industry = 'barber'");
+        $done[] = 'Nâng database lên phiên bản 5 (thêm ngành mới, gộp Barber vào Salon tóc).';
     }
 
     $pdo->prepare("REPLACE INTO settings (k, v) VALUES ('schema_version', ?)")->execute([(string)SCHEMA_VERSION]);

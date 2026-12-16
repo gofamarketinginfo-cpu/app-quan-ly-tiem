@@ -39,7 +39,10 @@ layout_start('Tổng quan');
         '<a href="' . url('products') . '">Thêm ' . h(mb_strtolower($ind['item'])) . '</a> và giá.',
         '<a href="' . url('settings') . '">Cài tài khoản ngân hàng</a> để hóa đơn có mã QR chuyển khoản.',
       ];
-      if ($ind['booking']) $steps[] = 'Gửi link đặt lịch bên dưới cho khách qua Zalo, Facebook.';
+      if ($ind['booking']) {
+          $steps[] = '<a href="' . url('staff') . '">Thêm ' . h(mb_strtolower($ind['staff_word'])) . '</a> để ' . h(mb_strtolower($ind['customer_word'])) . ' chọn khi đặt lịch.';
+          $steps[] = 'Gửi link đặt ' . h(mb_strtolower($ind['booking_word'])) . ' bên dưới cho ' . h(mb_strtolower($ind['customer_word'])) . ' qua Zalo, Facebook.';
+      }
       if (!empty($ind['qr'])) $steps[] = '<a href="' . url('qr') . '">In mã QR</a> đặt ở ' . h(mb_strtolower($ind['seat'])) . ' để khách tự chọn ' . h(mb_strtolower($ind['item'])) . '.';
       if (!$ind['booking'] && empty($ind['qr'])) $steps[] = '<a href="' . url('staff') . '">Thêm ' . h(mb_strtolower($ind['staff_word'])) . '</a> để cùng bán hàng (nếu có).';
     ?>
@@ -59,7 +62,7 @@ layout_start('Tổng quan');
 
 <div class="actions">
   <a class="btn" href="<?= url('pos') ?>">+ Tạo hóa đơn</a>
-  <?php if ($ind['booking']): ?><a class="btn alt" href="<?= url('bookings', ['new' => 1]) ?>">+ Thêm lịch hẹn</a><?php endif; ?>
+  <?php if ($ind['booking']): ?><a class="btn alt" href="<?= url('bookings', ['new' => 1]) ?>">+ Thêm <?= h(mb_strtolower($ind['booking_word'])) ?></a><?php endif; ?>
 </div>
 
 <?php if ($seats):
@@ -86,8 +89,8 @@ layout_start('Tổng quan');
 <?php endif; ?>
 
 <?php if ($ind['booking']): ?>
-<h2>Lịch hẹn hôm nay (<?= count($bookings) ?>)</h2>
-<?php if (!$bookings): ?><p class="muted">Chưa có lịch hẹn nào hôm nay.</p><?php endif; ?>
+<h2><?= h($ind['booking_word']) ?> hôm nay (<?= count($bookings) ?>)</h2>
+<?php if (!$bookings): ?><p class="muted">Chưa có <?= h(mb_strtolower($ind['booking_word'])) ?> nào hôm nay.</p><?php endif; ?>
 <div class="list">
 <?php foreach ($bookings as $b): ?>
   <div class="row">
