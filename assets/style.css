@@ -545,3 +545,39 @@ input.mid{display:inline-block;width:130px;padding:6px 8px;margin:0}
 .list .delrow{color:var(--ink)}
 .list .delrow small{font-size:13px}
 a.stat{color:var(--ink);text-decoration:none}
+
+/* v1.4: hồ sơ từng lần khách đến */
+.recdoc{max-width:760px}
+.rechead{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line,#e5e7eb);padding-bottom:8px}
+.rechead .r{text-align:right}
+.rectitle{text-align:center;letter-spacing:.5px;margin:14px 0 8px}
+.recfields{display:grid;grid-template-columns:200px 1fr;gap:6px 14px;margin:10px 0}
+.recfields dt{color:var(--muted,#64748b);font-size:14px}
+.recfields dd{margin:0;font-weight:500}
+.rectbl td,.rectbl th{font-size:14px}
+.recnext{background:#eef2ff;border-radius:10px;padding:8px 12px;display:inline-block}
+.plate{font-family:ui-monospace,monospace;background:#fef3c7;border:1px solid #f59e0b;border-radius:6px;padding:0 6px;letter-spacing:.5px}
+.photogrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin:8px 0}
+.photogrid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block}
+.photogrid .ph{display:flex;flex-direction:column;gap:4px;font-size:13px}
+.itemtbl td{padding:4px}.itemtbl input{margin:0;padding:7px 9px}
+.recprev{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:8px 12px;font-size:14px}
+.recrow{display:flex;align-items:center;gap:10px}
+.recrow > a{display:flex;gap:14px;align-items:flex-start;flex:1;color:inherit;text-decoration:none;min-width:0}
+.recrow .when{min-width:86px;font-weight:600;font-size:14px}
+.recrow .acts{display:flex;gap:6px;flex-shrink:0}
+.num-low{color:#d97706}
+@media(max-width:600px){.recfields{grid-template-columns:1fr;gap:2px}.recfields dd{margin-bottom:8px}.recrow{flex-wrap:wrap}.recrow .when{min-width:64px}}
+@media print{.recfields{grid-template-columns:38mm 1fr;font-size:11px}.rectbl td,.rectbl th{font-size:10.5px}.recnext{background:none;padding:0}.plate{background:none}}
+.recsign{display:none}
+@media print{
+  .recdoc{font-size:11px;line-height:1.35;color:#000}
+  .recdoc p{margin:4px 0}.recdoc h3{font-size:12px;margin:6px 0 2px}
+  .rectitle{font-size:15px;margin:8px 0 4px}
+  .recfields{margin:4px 0;gap:2px 10px}.recfields dt{font-size:10.5px;color:#333}
+  .rectbl{border:0;border-radius:0;margin:4px 0;border-top:1px solid #000;border-bottom:1px solid #000}
+  .rectbl th,.rectbl td{padding:3px 4px;background:none!important;color:#000;border-bottom:1px dotted #999}
+  .rectbl th{font-size:9px}
+  .recsign{display:block;text-align:right;margin-top:10px;padding-right:8mm}
+  .recsign small{display:block;margin-bottom:14mm}
+}

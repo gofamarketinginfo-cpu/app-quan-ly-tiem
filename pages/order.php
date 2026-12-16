@@ -114,6 +114,9 @@ layout_start('Hóa đơn ' . $o['code']);
   <a class="btn alt" href="#" onclick="window.print();return false">In hóa đơn</a>
   <a class="btn alt" target="_blank" href="<?= h($publicLink) ?>">Link gửi khách</a>
   <?php if ($customer): ?><a class="btn alt" target="_blank" href="<?= h(zalo_link($customer['phone'])) ?>">Nhắn Zalo khách</a><?php endif; ?>
+  <?php if (has_records() && $o['status'] !== 'cancelled'): $orec = q('SELECT id FROM visit_records WHERE order_id = ? AND shop_id = ? ORDER BY id DESC LIMIT 1', [$id, sid()])->fetchColumn(); ?>
+    <a class="btn alt" href="<?= $orec ? url('records', ['id' => $orec]) : url('records', ['new' => 1, 'order' => $id]) ?>">📋 <?= $orec ? 'Xem ' . h(mb_strtolower(record_type()['word'])) : h(record_type()['new']) ?></a>
+  <?php endif; ?>
   <?php if ($hasNew): ?><form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><button class="btn" name="action" value="seen">Đã nhận món mới</button></form><?php endif; ?>
   <?php if ($o['status'] !== 'cancelled' && $isOwner): ?>
     <form method="post" class="inline" onsubmit="return confirm('Hủy hóa đơn này?')"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><button class="btn danger" name="action" value="cancel">Hủy</button></form>

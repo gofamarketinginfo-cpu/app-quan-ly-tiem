@@ -35,6 +35,7 @@ $expSoon = $isOwner && !$support ? expiring_items($sid) : [];
 $shiftOpen = !$support ? open_shift($sid) : null;
 $pkgSoon = !$support && feature('packages') ? packages_expiring($sid, 7) : [];
 $debtTotal = !$support && $money ? (int)q("SELECT COALESCE(SUM(total - prepaid),0) FROM orders WHERE shop_id = ? AND status = 'debt'", [$sid])->fetchColumn() : 0;
+$recDue = !$support && has_records($shop) ? records_due($sid, 1) : [];
 $delToday = !$support && has_delivery($shop) ? q("SELECT COUNT(*) n, SUM(due_at < NOW()) late FROM orders WHERE shop_id = ? AND delivery = 'pending' AND status <> 'cancelled' AND due_at < CURDATE() + INTERVAL 1 DAY", [$sid])->fetch() : null;
 $needSetup = q('SELECT COUNT(*) FROM products WHERE shop_id = ?', [$sid])->fetchColumn() == 0;
 
@@ -71,6 +72,7 @@ layout_start('Tổng quan');
   <div class="stat"><span>Hóa đơn hôm nay</span><b><?= (int)$today['n'] ?></b></div>
   <?php endif; ?>
   <?php if ($debtTotal): ?><a class="stat" href="<?= url('debts') ?>"><span>Khách đang nợ</span><b class="num-out"><?= money($debtTotal) ?></b></a><?php endif; ?>
+  <?php if ($recDue): ?><a class="stat warn" href="<?= url('records', ['tab' => 'next']) ?>"><span><?= h(record_type($shop)['next']) ?>: cần nhắc khách</span><b><?= count($recDue) ?></b></a><?php endif; ?>
   <?php if ($delToday && (int)$delToday['n']): ?><a class="stat warn" href="<?= url('deliveries') ?>"><span><?= h(delivery_word($shop)) ?> cần giao hôm nay<?= (int)$delToday['late'] ? ' (' . (int)$delToday['late'] . ' quá giờ)' : '' ?></span><b><?= (int)$delToday['n'] ?></b></a><?php endif; ?>
   <?php if ($ind['booking']): ?><div class="stat"><span>Lịch chờ xác nhận</span><b><?= $pending ?></b></div><?php endif; ?>
   <?php if ($seats): ?><div class="stat"><span><?= h($word) ?> đang có khách</span><b><?= count($openTables) ?>/<?= (int)$shop['table_count'] ?></b></div><?php endif; ?>

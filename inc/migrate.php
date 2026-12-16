@@ -3,7 +3,7 @@
  * Nâng cấp database. Chạy nhiều lần vẫn an toàn, không xóa dữ liệu.
  * schema.sql = cấu trúc bản 0.1.0; các bước dưới đây nâng lên bản mới nhất.
  */
-const SCHEMA_VERSION = 10;
+const SCHEMA_VERSION = 11;
 
 function mig_column_exists(PDO $pdo, string $table, string $col): bool
 {
@@ -355,6 +355,30 @@ function run_migrations(PDO $pdo): array
             $pdo->exec('ALTER TABLE orders ADD KEY idx_delivery (shop_id, delivery, due_at)');
         }
         $done[] = 'Nâng database lên phiên bản 10 (công nợ, đặt cọc, đơn giao sau).';
+    }
+
+    if ($ver < 11) {
+        // Hồ sơ từng lần khách đến: bệnh án, liệu trình, phiếu sửa xe, công thức tóc
+        $pdo->exec("CREATE TABLE IF NOT EXISTS visit_records (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            shop_id INT UNSIGNED NOT NULL,
+            customer_id INT UNSIGNED NOT NULL,
+            order_id INT UNSIGNED DEFAULT NULL,
+            ref VARCHAR(30) DEFAULT NULL,
+            ref_key VARCHAR(30) DEFAULT NULL,
+            data MEDIUMTEXT,
+            items TEXT,
+            photos TEXT,
+            next_date DATE DEFAULT NULL,
+            next_done TINYINT(1) NOT NULL DEFAULT 0,
+            user_name VARCHAR(120) NOT NULL DEFAULT '',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT NULL,
+            KEY idx_cust (shop_id, customer_id, created_at),
+            KEY idx_ref (shop_id, ref_key),
+            KEY idx_next (shop_id, next_date)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        $done[] = 'Nâng database lên phiên bản 11 (hồ sơ từng lần khách đến).';
     }
 
     $pdo->prepare("REPLACE INTO settings (k, v) VALUES ('schema_version', ?)")->execute([(string)SCHEMA_VERSION]);
