@@ -8,7 +8,7 @@ csrf_check();
 $pages = [
     'home', 'login', 'register', 'setup', 'logout', 'dashboard', 'pos', 'orders', 'order',
     'bookings', 'customers', 'customer', 'products', 'report', 'staff', 'settings', 'qr', 'live',
-    'privacy', 'terms', 'forgot', 'account', 'log', 'export',
+    'privacy', 'terms', 'forgot', 'account', 'log', 'export', 'stock', 'cashbook', 'shift',
 ];
 $p = $_GET['p'] ?? (current_user() ? 'dashboard' : 'home');
 if (!in_array($p, $pages, true)) {

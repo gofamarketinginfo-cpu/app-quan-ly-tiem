@@ -94,7 +94,7 @@ function delete_shop_data(int $id): void
 {
     db()->beginTransaction();
     q('DELETE oi FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE o.shop_id = ?', [$id]);
-    foreach (['bookings', 'orders', 'customers', 'products', 'users'] as $t) {
+    foreach (['bookings', 'orders', 'customers', 'products', 'users', 'stock_moves', 'recipes', 'cashbook', 'shifts'] as $t) {
         q("DELETE FROM $t WHERE shop_id = ?", [$id]);
     }
     q('DELETE FROM activity_log WHERE shop_id = ?', [$id]);

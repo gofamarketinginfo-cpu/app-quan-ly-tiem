@@ -41,6 +41,8 @@ function xlsx_sheet_xml(array $sheet): string
                 $x .= '<c r="' . $ref . '" t="inlineStr" s="1"><is><t>' . xlsx_esc((string)$v) . '</t></is></c>';
             } elseif (is_int($v)) {
                 $x .= '<c r="' . $ref . '" s="2"><v>' . $v . '</v></c>';
+            } elseif (is_float($v)) {
+                $x .= '<c r="' . $ref . '"><v>' . rtrim(rtrim(number_format($v, 3, '.', ''), '0'), '.') . '</v></c>';
             } elseif ($v !== null && $v !== '') {
                 $x .= '<c r="' . $ref . '" t="inlineStr"><is><t xml:space="preserve">' . xlsx_esc((string)$v) . '</t></is></c>';
             }

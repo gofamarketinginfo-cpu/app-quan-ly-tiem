@@ -3,7 +3,7 @@
  * Nâng cấp database. Chạy nhiều lần vẫn an toàn, không xóa dữ liệu.
  * schema.sql = cấu trúc bản 0.1.0; các bước dưới đây nâng lên bản mới nhất.
  */
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
 
 function mig_column_exists(PDO $pdo, string $table, string $col): bool
 {
@@ -172,6 +172,98 @@ function run_migrations(PDO $pdo): array
             KEY idx_status (status, created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
         $done[] = 'Nâng database lên phiên bản 7 (chống dò mật khẩu, nhật ký hoạt động, doanh thu theo giờ thu tiền).';
+    }
+
+    if ($ver < 8) {
+        // Kho hàng: tồn kho, giá vốn, mã vạch, đơn vị, nguyên liệu / vật tư (không bán)
+        $cols = [
+            'track_stock' => 'ADD track_stock TINYINT(1) NOT NULL DEFAULT 0',
+            'stock' => 'ADD stock DECIMAL(12,3) NOT NULL DEFAULT 0',
+            'min_stock' => 'ADD min_stock DECIMAL(12,3) NOT NULL DEFAULT 0',
+            'cost' => 'ADD cost INT UNSIGNED NOT NULL DEFAULT 0',
+            'barcode' => 'ADD barcode VARCHAR(50) DEFAULT NULL',
+            'unit' => 'ADD unit VARCHAR(20) DEFAULT NULL',
+            'is_material' => 'ADD is_material TINYINT(1) NOT NULL DEFAULT 0',
+        ];
+        foreach ($cols as $c => $sql) {
+            if (!mig_column_exists($pdo, 'products', $c)) {
+                $pdo->exec('ALTER TABLE products ' . $sql);
+            }
+        }
+        if (!(int)$pdo->query("SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'products' AND INDEX_NAME = 'idx_barcode'")->fetchColumn()) {
+            $pdo->exec('ALTER TABLE products ADD KEY idx_barcode (shop_id, barcode)');
+        }
+        if (!mig_column_exists($pdo, 'order_items', 'cost')) {
+            // Giá vốn 1 đơn vị lúc bán (để tính lãi gộp)
+            $pdo->exec('ALTER TABLE order_items ADD cost INT UNSIGNED NOT NULL DEFAULT 0');
+        }
+        if (!mig_column_exists($pdo, 'orders', 'stock_applied')) {
+            // 1 = đã trừ kho cho hóa đơn này (tránh trừ 2 lần)
+            $pdo->exec('ALTER TABLE orders ADD stock_applied TINYINT(1) NOT NULL DEFAULT 0');
+        }
+        // Lịch sử nhập / xuất / kiểm kho
+        $pdo->exec("CREATE TABLE IF NOT EXISTS stock_moves (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            shop_id INT UNSIGNED NOT NULL,
+            product_id INT UNSIGNED NOT NULL,
+            kind ENUM('in','sale','return','adjust','use') NOT NULL,
+            qty DECIMAL(12,3) NOT NULL,
+            cost INT UNSIGNED NOT NULL DEFAULT 0,
+            expiry DATE DEFAULT NULL,
+            order_id INT UNSIGNED DEFAULT NULL,
+            user_name VARCHAR(120) NOT NULL DEFAULT '',
+            note VARCHAR(255) DEFAULT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_shop (shop_id, created_at),
+            KEY idx_prod (product_id, created_at),
+            KEY idx_exp (shop_id, expiry)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        // Định lượng: 1 món / dịch vụ dùng bao nhiêu nguyên liệu / vật tư
+        $pdo->exec("CREATE TABLE IF NOT EXISTS recipes (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            shop_id INT UNSIGNED NOT NULL,
+            product_id INT UNSIGNED NOT NULL,
+            material_id INT UNSIGNED NOT NULL,
+            qty DECIMAL(12,3) NOT NULL,
+            UNIQUE KEY uq_recipe (product_id, material_id),
+            KEY idx_shop (shop_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        // Sổ thu chi (ngoài tiền bán hàng)
+        $pdo->exec("CREATE TABLE IF NOT EXISTS cashbook (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            shop_id INT UNSIGNED NOT NULL,
+            kind ENUM('in','out') NOT NULL,
+            category VARCHAR(60) NOT NULL,
+            amount INT UNSIGNED NOT NULL,
+            method ENUM('cash','transfer') NOT NULL DEFAULT 'cash',
+            note VARCHAR(255) DEFAULT NULL,
+            user_id INT UNSIGNED DEFAULT NULL,
+            user_name VARCHAR(120) NOT NULL DEFAULT '',
+            shift_id INT UNSIGNED DEFAULT NULL,
+            entry_date DATE NOT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_shop (shop_id, entry_date)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        // Ca làm việc: mở ca, chốt ca, đếm tiền mặt
+        $pdo->exec("CREATE TABLE IF NOT EXISTS shifts (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            shop_id INT UNSIGNED NOT NULL,
+            opened_by VARCHAR(120) NOT NULL DEFAULT '',
+            closed_by VARCHAR(120) DEFAULT NULL,
+            opened_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            closed_at DATETIME DEFAULT NULL,
+            opening_cash INT UNSIGNED NOT NULL DEFAULT 0,
+            cash_sales INT NOT NULL DEFAULT 0,
+            transfer_sales INT NOT NULL DEFAULT 0,
+            cash_in INT NOT NULL DEFAULT 0,
+            cash_out INT NOT NULL DEFAULT 0,
+            expected_cash INT NOT NULL DEFAULT 0,
+            counted_cash INT DEFAULT NULL,
+            orders_count INT NOT NULL DEFAULT 0,
+            note VARCHAR(255) DEFAULT NULL,
+            KEY idx_shop (shop_id, opened_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        $done[] = 'Nâng database lên phiên bản 8 (kho hàng, mã vạch, nguyên liệu, sổ thu chi, chốt ca).';
     }
 
     $pdo->prepare("REPLACE INTO settings (k, v) VALUES ('schema_version', ?)")->execute([(string)SCHEMA_VERSION]);

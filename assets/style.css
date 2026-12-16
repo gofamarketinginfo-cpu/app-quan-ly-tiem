@@ -482,3 +482,38 @@ button.who:hover,button.who[aria-expanded="true"]{background:#eef2ff}
 .user-menu a:hover,.user-menu a.on{background:#eef2ff;color:#4338ca}
 .user-menu a .ico{width:19px;height:19px}
 .user-menu .um-out{border-top:1px solid var(--line);margin-top:4px;border-radius:0 0 10px 10px;color:#b91c1c}
+
+/* ---------- v1.1: Kho hàng, mã vạch, sổ thu chi, chốt ca ---------- */
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px;border-bottom:1px solid var(--line)}
+.tabs a{padding:9px 14px;border-radius:10px 10px 0 0;color:var(--mute);font-weight:600;font-size:14px;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs a.on{color:var(--pri);border-bottom-color:var(--pri);background:#fff}
+.searchbar{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+.searchbar input{margin:0;flex:1}
+.scanbtn{white-space:nowrap;flex:none}
+.inrow{display:flex;gap:6px;align-items:center}.inrow input{flex:1}.inrow .btn{margin-top:6px}
+.label-like{font-size:13px;color:var(--ink-2);margin:0 0 14px;align-self:center}
+.stockleft{font-size:12px;color:var(--ok);padding:0 4px;font-weight:600}.stockleft.out{color:var(--err)}
+.stock-low{color:var(--err);font-weight:700}
+.tile.flashok{border-color:var(--ok);box-shadow:0 0 0 4px rgba(5,150,105,.18)}
+.stat.warn b{color:var(--warn)}
+.warnbox{background:var(--warn-50);border-color:#fde68a}
+.warnbox .row,.card .row{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:7px 0;border-bottom:1px dashed var(--line)}
+.card .row span:first-child{flex:1;min-width:160px}
+.num-in{color:var(--ok)}.num-out{color:var(--err)}
+.sum.num-out b{color:var(--err)}.sum.num-in b{color:var(--ok)}
+input.mid{display:inline-block;width:130px;padding:6px 8px;margin:0}
+#intbl input[type=date]{margin:0;padding:6px 8px;width:150px}
+.tbl tr.hl td{background:var(--warn-50)}
+.tbl tr.saleline td{background:#f8fafc}
+.wide-input{margin:0 0 12px}
+.narrowcard{max-width:420px}
+.shiftcard{max-width:520px}
+.recipe{border-top:1px solid var(--line);margin-top:10px;padding-top:6px}
+.scanbox{position:fixed;inset:0;z-index:1000;background:rgba(15,23,42,.85);display:flex;align-items:center;justify-content:center;padding:16px}
+.scanin{position:relative;background:#000;border-radius:16px;overflow:hidden;width:100%;max-width:480px;text-align:center;color:#fff;padding-bottom:14px}
+.scanin video{width:100%;display:block;max-height:60vh;object-fit:cover}
+.scanin .scanline{position:absolute;left:10%;right:10%;top:30%;height:2px;background:#f43f5e;box-shadow:0 0 10px #f43f5e;animation:scanmove 1.6s ease-in-out infinite alternate}
+@keyframes scanmove{from{top:15%}to{top:45%}}
+.scanin p{margin:10px 12px 0;font-size:14px}.scanin .scanmsg{color:#fde68a;min-height:1em}
+.scanin .btn{margin-top:10px}
+@media print{.shiftcard{max-width:none;border:0;box-shadow:none}}

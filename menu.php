@@ -21,7 +21,7 @@ $self = 'menu.php?' . http_build_query(array_filter(['s' => $slug, 't' => $table
 $place = $table !== '' ? seat_word($shop) . ' ' . $table : 'Tại quầy';
 $verb = $isFood ? 'Gọi món' : 'Chọn dịch vụ';
 
-$products = q('SELECT id, name, price, category, duration_min, image, description FROM products WHERE shop_id = ? AND active = 1 ORDER BY category, name', [$sid])->fetchAll();
+$products = q('SELECT id, name, price, category, duration_min, image, description FROM products WHERE shop_id = ? AND active = 1 AND is_material = 0 ORDER BY category, name', [$sid])->fetchAll();
 $byId = array_column($products, null, 'id');
 
 $error = '';
