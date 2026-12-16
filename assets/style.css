@@ -430,3 +430,21 @@ form.qty{display:inline-flex;align-items:center}
   body.print-bankqr .bankqr{width:300px;border-color:#999}
   .inv-qr-title{color:#000}
 }
+
+/* v0.9.1: hóa đơn in khổ A6 (105x148 mm, lề 5 mm) */
+@media print{
+  .invoice{max-width:none;width:100%;margin:0;padding:0!important;font-size:10.5px;line-height:1.35;color:#000}
+  .invoice h2{font-size:15px;margin:0 0 2px}
+  .invoice h3{font-size:12px;margin:5px 0 1px}
+  .invoice p{margin:4px 0}
+  .invoice .muted{font-size:9.5px;color:#333}
+  .invoice .tag{font-size:9px;padding:1px 6px;margin:2px 0}
+  .invoice .tbl{font-size:10px;margin:5px 0;border:0;border-radius:0;border-top:1px solid #000;border-bottom:1px solid #000}
+  .invoice .tbl th,.invoice .tbl td{padding:3px 2px;border-bottom:1px dotted #999;background:none!important;color:#000}
+  .invoice .tbl th{font-size:8.5px}
+  .invoice .tbl tr.total td{font-size:12px;border-bottom:0}
+  .invoice .inv-qr{margin:5px 0 0;padding-top:5px;page-break-inside:avoid;break-inside:avoid}
+  .invoice .inv-qr-title{font-size:10.5px}
+  .invoice .inv-qr-img{width:34mm;margin:3px auto}
+  .invoice > .c.muted:last-child{margin-top:4px}
+}
