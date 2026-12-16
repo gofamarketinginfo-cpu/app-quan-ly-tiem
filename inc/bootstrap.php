@@ -5,7 +5,7 @@ date_default_timezone_set('Asia/Ho_Chi_Minh');
 mb_internal_encoding('UTF-8');
 
 define('APP_ROOT', dirname(__DIR__));
-define('APP_VERSION', '0.8.1');
+define('APP_VERSION', '0.9.0');
 // Ảnh tải lên: dung lượng tối đa và cạnh dài nhất sau khi thu nhỏ
 const IMG_MAX_BYTES = 3 * 1024 * 1024;
 const IMG_MAX_SIDE = 800;
@@ -440,6 +440,39 @@ function vietqr_url(array $shop, int $amount, string $info): ?string
             'addInfo' => $info,
             'accountName' => $shop['bank_holder'] ?? '',
         ]);
+}
+
+/** Nội dung mã VietQR (chuẩn EMVCo/NAPAS) để tự vẽ QR, không cần dịch vụ ngoài. */
+function vietqr_payload(array $shop, int $amount = 0, string $info = ''): ?string
+{
+    if (empty($shop['bank_bin']) || empty($shop['bank_account'])) {
+        return null;
+    }
+    $f = function (string $id, string $v): string {
+        return $id . str_pad((string)strlen($v), 2, '0', STR_PAD_LEFT) . $v;
+    };
+    $acc = preg_replace('/[^0-9A-Za-z]/', '', (string)$shop['bank_account']);
+    $bank = $f('00', (string)$shop['bank_bin']) . $f('01', $acc);
+    $s = $f('00', '01') . $f('01', $amount > 0 ? '12' : '11')
+        . $f('38', $f('00', 'A000000727') . $f('01', $bank) . $f('02', 'QRIBFTTA'))
+        . $f('53', '704');
+    if ($amount > 0) {
+        $s .= $f('54', (string)$amount);
+    }
+    $s .= $f('58', 'VN');
+    $info = substr(preg_replace('/[^0-9A-Za-z ]/', '', $info), 0, 25);
+    if ($info !== '') {
+        $s .= $f('62', $f('08', $info));
+    }
+    $s .= '6304';
+    $crc = 0xFFFF;
+    for ($i = 0, $n = strlen($s); $i < $n; $i++) {
+        $crc ^= ord($s[$i]) << 8;
+        for ($b = 0; $b < 8; $b++) {
+            $crc = ($crc & 0x8000) ? (($crc << 1) ^ 0x1021) & 0xFFFF : ($crc << 1) & 0xFFFF;
+        }
+    }
+    return $s . sprintf('%04X', $crc);
 }
 
 function zalo_link(string $phone): string
