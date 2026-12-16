@@ -3,7 +3,7 @@
  * Nâng cấp database. Chạy nhiều lần vẫn an toàn, không xóa dữ liệu.
  * schema.sql = cấu trúc bản 0.1.0; các bước dưới đây nâng lên bản mới nhất.
  */
-const SCHEMA_VERSION = 9;
+const SCHEMA_VERSION = 10;
 
 function mig_column_exists(PDO $pdo, string $table, string $col): bool
 {
@@ -318,6 +318,43 @@ function run_migrations(PDO $pdo): array
         $pdo->exec("UPDATE products p JOIN shops s ON s.id = p.shop_id SET p.pkg_days = 30 WHERE s.industry = 'gym' AND p.name = 'Gói tập 1 tháng' AND p.pkg_days = 0");
         $pdo->exec("UPDATE products p JOIN shops s ON s.id = p.shop_id SET p.pkg_days = 90 WHERE s.industry = 'gym' AND p.name = 'Gói tập 3 tháng' AND p.pkg_days = 0");
         $done[] = 'Nâng database lên phiên bản 9 (gói liệu trình, thẻ hội viên có hạn dùng).';
+    }
+
+    if ($ver < 10) {
+        // Công nợ, đặt cọc, đơn giao sau
+        $pdo->exec("ALTER TABLE orders MODIFY status ENUM('paid','unpaid','cancelled','debt') NOT NULL DEFAULT 'paid'");
+        $alters = [
+            ['orders', 'prepaid', 'ADD prepaid INT UNSIGNED NOT NULL DEFAULT 0'],
+            ['orders', 'split_pay', 'ADD split_pay TINYINT(1) NOT NULL DEFAULT 0'],
+            ['orders', 'due_at', 'ADD due_at DATETIME DEFAULT NULL'],
+            ['orders', 'delivery', "ADD delivery ENUM('none','pending','done') NOT NULL DEFAULT 'none'"],
+            ['orders', 'recipient', 'ADD recipient VARCHAR(100) DEFAULT NULL'],
+            ['orders', 'recipient_phone', 'ADD recipient_phone VARCHAR(20) DEFAULT NULL'],
+            ['orders', 'delivery_addr', 'ADD delivery_addr VARCHAR(255) DEFAULT NULL'],
+            ['orders', 'card_msg', 'ADD card_msg VARCHAR(255) DEFAULT NULL'],
+        ];
+        foreach ($alters as [$t, $c, $sql]) {
+            if (!mig_column_exists($pdo, $t, $c)) {
+                $pdo->exec("ALTER TABLE $t $sql");
+            }
+        }
+        // Các lần thu tiền của đơn có cọc / trả dần / ghi nợ
+        $pdo->exec("CREATE TABLE IF NOT EXISTS order_payments (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            shop_id INT UNSIGNED NOT NULL,
+            order_id INT UNSIGNED NOT NULL,
+            amount INT UNSIGNED NOT NULL,
+            method ENUM('cash','transfer') NOT NULL DEFAULT 'cash',
+            kind ENUM('deposit','partial','final') NOT NULL DEFAULT 'partial',
+            user_name VARCHAR(120) NOT NULL DEFAULT '',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_order (order_id),
+            KEY idx_shop (shop_id, created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        if (!(int)$pdo->query("SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND INDEX_NAME = 'idx_delivery'")->fetchColumn()) {
+            $pdo->exec('ALTER TABLE orders ADD KEY idx_delivery (shop_id, delivery, due_at)');
+        }
+        $done[] = 'Nâng database lên phiên bản 10 (công nợ, đặt cọc, đơn giao sau).';
     }
 
     $pdo->prepare("REPLACE INTO settings (k, v) VALUES ('schema_version', ?)")->execute([(string)SCHEMA_VERSION]);

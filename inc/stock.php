@@ -118,10 +118,8 @@ function open_shift(int $sid): ?array
 function shift_totals(int $sid, string $from, ?string $to = null): array
 {
     $to = $to ?? date('Y-m-d H:i:s');
-    $s = q("SELECT COUNT(*) n,
-            COALESCE(SUM(CASE WHEN payment_method='cash' THEN total END),0) cash,
-            COALESCE(SUM(CASE WHEN payment_method='transfer' THEN total END),0) transfer
-            FROM orders WHERE shop_id = ? AND status = 'paid' AND paid_at >= ? AND paid_at <= ?", [$sid, $from, $to])->fetch();
+    $s = money_in($sid, $from, $to);
+    $s['n'] = $s['orders'] + $s['payments'];
     $c = q("SELECT COALESCE(SUM(CASE WHEN kind='in' THEN amount END),0) cin, COALESCE(SUM(CASE WHEN kind='out' THEN amount END),0) cout
             FROM cashbook WHERE shop_id = ? AND method = 'cash' AND created_at >= ? AND created_at <= ?", [$sid, $from, $to])->fetch();
     return ['orders' => (int)$s['n'], 'cash' => (int)$s['cash'], 'transfer' => (int)$s['transfer'], 'cash_in' => (int)$c['cin'], 'cash_out' => (int)$c['cout']];

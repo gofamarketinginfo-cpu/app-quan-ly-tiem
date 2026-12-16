@@ -49,6 +49,8 @@ function icon(string $name): string
         'wallet' => '<path d="M20 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h15v13H5a2 2 0 0 1-2-2V5"/><path d="M16 14h.01"/>',
         'cashier' => '<rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V5h10v6"/><path d="M10 8h4M7 16h.01M12 16h.01M17 16h.01"/>',
         'ticket' => '<path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M13 6v12" stroke-dasharray="2 2"/>',
+        'truck' => '<path d="M1 4h13v12H1zM14 8h4l3 4v4h-7"/><circle cx="5.5" cy="18.5" r="2"/><circle cx="17.5" cy="18.5" r="2"/>',
+        'book' => '<path d="M4 4a2 2 0 0 1 2-2h13v18H6a2 2 0 0 0-2 2z"/><path d="M4 20V4M9 7h6M9 11h6"/>',
         'more' => '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
     ];
     return '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . ($p[$name] ?? '') . '</svg>';
@@ -143,11 +145,16 @@ function layout_start(string $title, bool $nav = true): void
     if (!empty($ind['qr'])) {
         $defs['live'] = ['Đơn gọi', 'bell'];
     }
-    $defs += ['pos' => ['Bán hàng', 'cart'], 'orders' => ['Hóa đơn', 'receipt'], 'shift' => ['Chốt ca', 'cashier']];
+    $defs += ['pos' => ['Bán hàng', 'cart'], 'orders' => ['Hóa đơn', 'receipt']];
+    if (has_delivery($shop)) {
+        $defs['deliveries'] = [delivery_word($shop), 'truck'];
+    }
+    $defs['shift'] = ['Chốt ca', 'cashier'];
     if ($ind['booking']) {
         $defs['bookings'] = [$ind['booking_word'], 'calendar'];
     }
     $defs['customers'] = [$ind['customer_word'], 'users'];
+    $defs['debts'] = ['Công nợ', 'book'];
     if (!empty($ind['packages'])) {
         $defs['packages'] = [pkg_word($shop), 'ticket'];
     }

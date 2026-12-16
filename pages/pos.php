@@ -44,8 +44,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $total = $subtotal - $discount;
     $method = post('payment_method') === 'transfer' ? 'transfer' : 'cash';
-    $status = post('paid') === '1' ? 'paid' : 'unpaid';
+    $mode = post('paid');
+    $status = $mode === '1' ? 'paid' : 'unpaid';
     $tableNo = uses_seats() ? mb_substr(post('table_no'), 0, 20) : '';
+    // Ghi nợ / đặt cọc / đơn giao sau (chỉ đơn không gắn bàn)
+    $isDebt = $mode === 'debt' && $tableNo === '';
+    $isDelivery = has_delivery() && post('is_delivery') === '1' && $tableNo === '';
+    $isDebt = $isDebt && !$isDelivery;
+    $deposit = $isDelivery || $isDebt ? min($total, (int)preg_replace('/\D/', '', (string)post('deposit'))) : 0;
+    $dueAt = null;
+    if ($isDelivery) {
+        $dueRaw = str_replace('T', ' ', (string)post('due_at'));
+        $dueAt = preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', $dueRaw) ? $dueRaw . ':00' : null;
+        if (!$dueAt) {
+            flash('Chọn ngày giờ giao / hẹn trả.', 'err');
+            redirect(url('pos'));
+        }
+    }
 
     $customerId = null;
     $phone = normalize_phone(post('customer_phone'));
@@ -55,6 +70,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             redirect(url('pos'));
         }
         $customerId = find_or_create_customer($sid, post('customer_name'), $phone);
+    }
+    if (($isDebt || $isDelivery) && !$customerId) {
+        flash(($isDebt ? 'Ghi nợ' : 'Đơn giao sau') . ' cần nhập số điện thoại khách.', 'err');
+        redirect(url('pos'));
+    }
+    if ($status === 'paid' && $deposit > 0) {
+        $deposit = 0;
     }
     if (($hasPkgSale || $pkgUses) && !$customerId) {
         flash('Bán gói / trừ buổi cần nhập số điện thoại khách.', 'err');
@@ -114,6 +136,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($status === 'paid') {
             order_on_paid($oid);
             log_activity('order_paid', 'Thu ' . money($total) . ' ' . ($method === 'transfer' ? 'chuyển khoản' : 'tiền mặt') . ' cho ' . $code, $oid);
+        }
+        if ($isDelivery) {
+            q("UPDATE orders SET delivery = 'pending', due_at = ?, recipient = ?, recipient_phone = ?, delivery_addr = ?, card_msg = ? WHERE id = ?",
+                [$dueAt, mb_substr(post('recipient'), 0, 100) ?: null, normalize_phone(post('recipient_phone')) ?: null,
+                 mb_substr(post('delivery_addr'), 0, 255) ?: null, mb_substr(post('card_msg'), 0, 255) ?: null, $oid]);
+            log_activity('delivery', delivery_word() . ' ' . $code . ': giao ' . date('H:i d/m', strtotime($dueAt)), $oid);
+        }
+        if ($deposit > 0) {
+            order_receive($oid, $deposit, post('deposit_method'), 'deposit');
+        }
+        if ($isDebt) {
+            order_set_debt($oid);
         }
     }
     foreach ($pkgUses as [$k, $qty]) {
@@ -187,8 +221,25 @@ layout_start('Bán hàng');
       <select name="payment_method"><option value="cash">Tiền mặt</option><option value="transfer">Chuyển khoản (QR)</option></select>
     </label>
     <label>Trạng thái
-      <select name="paid"><?php if ($ind['tables']): ?><option value="0">Chưa thanh toán (khách đang dùng)</option><option value="1">Đã thanh toán</option><?php else: ?><option value="1">Đã thanh toán</option><option value="0">Chưa thanh toán</option><?php endif; ?></select>
+      <select name="paid" id="paidsel"><?php if ($ind['tables']): ?><option value="0">Chưa thanh toán (khách đang dùng)</option><option value="1">Đã thanh toán</option><?php else: ?><option value="1">Đã thanh toán</option><option value="0">Chưa thanh toán</option><?php endif; ?>
+        <option value="debt">Ghi nợ (khách lấy hàng, trả sau)</option></select>
     </label>
+    <?php if (has_delivery()): ?>
+    <label class="check"><input type="checkbox" name="is_delivery" value="1" id="isdel"> <?= h(delivery_word()) ?> (hẹn ngày giao / đặt cọc)</label>
+    <div id="delbox" class="delbox" hidden>
+      <label><?= industry_key(current_shop()['industry']) === 'vehicles' ? 'Hẹn trả xe lúc' : 'Ngày giờ giao' ?><input type="datetime-local" name="due_at"></label>
+      <?php if (industry_key(current_shop()['industry']) !== 'vehicles'): ?>
+      <label>Người nhận<input name="recipient" placeholder="Để trống nếu là khách"></label>
+      <label>SĐT người nhận<input name="recipient_phone" inputmode="tel"></label>
+      <label>Địa chỉ giao<input name="delivery_addr" placeholder="Để trống nếu khách tự lấy"></label>
+      <?php endif; ?>
+      <?php if (industry_key(current_shop()['industry']) === 'flowers'): ?><label>Lời nhắn trên thiệp<input name="card_msg" maxlength="255"></label><?php endif; ?>
+    </div>
+    <?php endif; ?>
+    <div id="depbox" class="delbox" hidden>
+      <label id="deplabel">Tiền cọc / khách trả trước (đ)<input name="deposit" inputmode="numeric" value="0"></label>
+      <label>Trả bằng<select name="deposit_method"><option value="cash">Tiền mặt</option><option value="transfer">Chuyển khoản</option></select></label>
+    </div>
     <label>Ghi chú<input name="note"></label>
     <button class="btn full">Lưu hóa đơn</button>
   </form>
@@ -255,6 +306,16 @@ layout_start('Bán hàng');
     render();
   });
   document.getElementById('discount').addEventListener('input', render);
+  var paidsel = document.getElementById('paidsel'), isdel = document.getElementById('isdel');
+  function modeUi() {
+    var del = isdel && isdel.checked, debt = paidsel.value === 'debt';
+    if (document.getElementById('delbox')) document.getElementById('delbox').hidden = !del;
+    document.getElementById('depbox').hidden = !(del || debt) || paidsel.value === '1';
+    document.getElementById('deplabel').firstChild.textContent = del ? 'Tiền cọc (đ)' : 'Khách trả trước (đ)';
+  }
+  paidsel.addEventListener('change', modeUi);
+  // Đơn giao sau thường chưa trả đủ: tự chuyển sang "Chưa thanh toán" để hiện ô tiền cọc
+  if (isdel) isdel.addEventListener('change', function () { if (isdel.checked && paidsel.value === '1') paidsel.value = '0'; modeUi(); });
   var search = document.getElementById('search');
   function filter() {
     var s = search.value.toLowerCase();

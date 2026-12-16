@@ -25,6 +25,7 @@ $bookings = q(
 layout_start($c['name']);
 ?>
 <h1><?= h($c['name']) ?></h1>
+<?php $owed = customer_debt($sid, $id); if ($owed): ?><div class="card warnbox">📒 Khách đang nợ <b><?= money($owed) ?></b>. <a href="<?= url('debts', ['c' => $id]) ?>">Thu nợ</a></div><?php endif; ?>
 <div class="actions">
   <a class="btn alt" target="_blank" href="<?= h(zalo_link($c['phone'])) ?>">Nhắn Zalo</a>
   <a class="btn alt" href="tel:<?= h($c['phone']) ?>">Gọi <?= h($c['phone']) ?></a>
@@ -46,7 +47,7 @@ layout_start($c['name']);
 <h2>Lịch sử mua (<?= count($orders) ?>)</h2>
 <table class="tbl">
   <?php foreach ($orders as $o): ?>
-  <tr><td><a href="<?= url('order', ['id' => $o['id']]) ?>"><?= h($o['code']) ?></a></td><td><?= date('d/m/Y H:i', strtotime($o['created_at'])) ?></td><td class="r"><?= money($o['total']) ?></td><td><?= h($o['status']) === 'paid' ? 'Đã thu' : ($o['status'] === 'unpaid' ? 'Chưa thu' : 'Đã hủy') ?></td></tr>
+  <tr><td><a href="<?= url('order', ['id' => $o['id']]) ?>"><?= h($o['code']) ?></a></td><td><?= date('d/m/Y H:i', strtotime($o['created_at'])) ?></td><td class="r"><?= money($o['total']) ?></td><td><?= h(order_status_label($o)) ?></td></tr>
   <?php endforeach; ?>
 </table>
 <?php if (feature('booking')): ?><h2><?= h(industry()['booking_word']) ?></h2>

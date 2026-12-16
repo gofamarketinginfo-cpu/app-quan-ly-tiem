@@ -37,9 +37,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect(url('cashbook', ['from' => $from, 'to' => $to]));
 }
 
-$sales = q("SELECT DATE(paid_at) d, COUNT(*) n, SUM(total) s,
-            SUM(CASE WHEN payment_method='cash' THEN total ELSE 0 END) cash, SUM(CASE WHEN payment_method='transfer' THEN total ELSE 0 END) transfer
-            FROM orders WHERE shop_id = ? AND status = 'paid' AND paid_at >= ? AND paid_at < ? + INTERVAL 1 DAY GROUP BY DATE(paid_at)", [$sid, $from, $to])->fetchAll();
+// Tiền bán hàng thực thu mỗi ngày: hóa đơn thu 1 lần + các lần thu cọc / trả dần / trả nợ
+$sales = q("SELECT d, SUM(n) n, SUM(s) s, SUM(cash) cash, SUM(transfer) transfer FROM (
+              SELECT DATE(paid_at) d, COUNT(*) n, SUM(total) s, SUM(CASE WHEN payment_method='cash' THEN total ELSE 0 END) cash, SUM(CASE WHEN payment_method='transfer' THEN total ELSE 0 END) transfer
+              FROM orders WHERE shop_id = ? AND status = 'paid' AND split_pay = 0 AND paid_at >= ? AND paid_at < ? + INTERVAL 1 DAY GROUP BY DATE(paid_at)
+              UNION ALL
+              SELECT DATE(created_at) d, COUNT(*) n, SUM(amount) s, SUM(CASE WHEN method='cash' THEN amount ELSE 0 END) cash, SUM(CASE WHEN method='transfer' THEN amount ELSE 0 END) transfer
+              FROM order_payments WHERE shop_id = ? AND created_at >= ? AND created_at < ? + INTERVAL 1 DAY GROUP BY DATE(created_at)
+            ) x GROUP BY d", [$sid, $from, $to, $sid, $from, $to])->fetchAll();
 $entries = q('SELECT * FROM cashbook WHERE shop_id = ? AND entry_date BETWEEN ? AND ? ORDER BY entry_date DESC, id DESC', [$sid, $from, $to])->fetchAll();
 $saleSum = array_sum(array_column($sales, 's'));
 $in = array_sum(array_map(fn($e) => $e['kind'] === 'in' ? (int)$e['amount'] : 0, $entries));
@@ -55,7 +60,7 @@ arsort($byCat);
 // Gộp dòng: mỗi ngày 1 dòng "Bán hàng" + các khoản thu chi
 $lines = [];
 foreach ($sales as $s) {
-    $lines[] = ['d' => $s['d'], 't' => 'sale', 'cat' => 'Bán hàng (' . $s['n'] . ' hóa đơn)', 'in' => (int)$s['s'], 'out' => 0, 'm' => 'TM ' . money($s['cash']) . ' · CK ' . money($s['transfer']), 'who' => '', 'id' => 0];
+    $lines[] = ['d' => $s['d'], 't' => 'sale', 'cat' => 'Bán hàng (' . $s['n'] . ' lần thu)', 'in' => (int)$s['s'], 'out' => 0, 'm' => 'TM ' . money($s['cash']) . ' · CK ' . money($s['transfer']), 'who' => '', 'id' => 0];
 }
 foreach ($entries as $e) {
     $lines[] = ['d' => $e['entry_date'], 't' => $e['kind'], 'cat' => $e['category'], 'in' => $e['kind'] === 'in' ? (int)$e['amount'] : 0, 'out' => $e['kind'] === 'out' ? (int)$e['amount'] : 0,
