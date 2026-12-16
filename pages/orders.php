@@ -31,7 +31,7 @@ layout_start('Hóa đơn');
     <td><?= date('H:i', strtotime($r['created_at'])) ?></td>
     <td><?= h($r['cname'] ?? 'Khách lẻ') ?><?= $r['table_no'] ? ' · ' . h(seat_word()) . ' ' . h($r['table_no']) : '' ?><?= ($r['source'] ?? '') === 'qr' ? ' <span class="tag">QR</span>' : '' ?></td>
     <td class="r"><?= money($r['total']) ?></td>
-    <td><span class="tag <?= h($r['status']) ?>"><?= ['paid' => 'Đã thu', 'unpaid' => 'Chưa thu', 'cancelled' => 'Đã hủy'][$r['status']] ?></span></td>
+    <td><span class="tag <?= h($r['status']) ?>"><?= order_status_label($r) ?></span></td>
   </tr>
   <?php endforeach; ?>
 </table>

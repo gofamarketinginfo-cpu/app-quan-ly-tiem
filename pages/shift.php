@@ -77,7 +77,7 @@ layout_start('Chốt ca');
   <p class="muted">Mở lúc <?= date('H:i d/m', strtotime($shift['opened_at'])) ?> bởi <?= h($shift['opened_by']) ?></p>
   <?php if ($money): ?>
   <div class="sum"><span>Tiền đầu ca</span><b><?= money($shift['opening_cash']) ?></b></div>
-  <div class="sum"><span>+ Bán hàng tiền mặt (<?= $t['orders'] ?> HĐ)</span><b><?= money($t['cash']) ?></b></div>
+  <div class="sum"><span>+ Bán hàng tiền mặt (<?= $t['orders'] ?> lần thu)</span><b><?= money($t['cash']) ?></b></div>
   <div class="sum"><span>+ Thu khác tiền mặt</span><b><?= money($t['cash_in']) ?></b></div>
   <div class="sum"><span>− Chi tiền mặt</span><b><?= money($t['cash_out']) ?></b></div>
   <div class="sum big"><span>Tiền mặt phải có</span><b><?= money($expected) ?></b></div>

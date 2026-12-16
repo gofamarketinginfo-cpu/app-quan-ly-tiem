@@ -535,3 +535,13 @@ input.mid{display:inline-block;width:130px;padding:6px 8px;margin:0}
 .mini-menu form{position:absolute;right:0;top:110%;z-index:5;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;box-shadow:var(--sh-lg);width:260px;display:flex;flex-direction:column;gap:8px}
 .pkguses{margin:-4px 0 6px}
 .checkin{max-width:520px}.checkin label{margin:0}
+
+/* ---------- v1.3: Công nợ, đặt cọc, đơn giao sau ---------- */
+.delbox{background:#f0f9ff;border:1px solid #bae6fd;border-radius:var(--r-sm);padding:10px 12px 0;margin:0 0 14px}
+.delcard{border-color:#bae6fd}
+.paycard{max-width:560px}
+.inv-del{border:1px dashed #94a3b8;border-radius:8px;padding:8px 10px;margin:8px 0;font-size:13px}
+.tag.debt{background:var(--err-50);color:var(--err)}
+.list .delrow{color:var(--ink)}
+.list .delrow small{font-size:13px}
+a.stat{color:var(--ink);text-decoration:none}

@@ -8,7 +8,7 @@ if (!$o) {
     redirect(url('orders'));
 }
 // Nhân viên không có quyền xem doanh thu: chỉ mở hóa đơn hôm nay hoặc hóa đơn chưa thu
-if (!can_see_money() && $o['status'] !== 'unpaid' && date('Y-m-d', strtotime($o['created_at'])) !== date('Y-m-d')) {
+if (!can_see_money() && !in_array($o['status'], ['unpaid', 'debt'], true) && date('Y-m-d', strtotime($o['created_at'])) !== date('Y-m-d')) {
     flash('Bạn chỉ xem được hóa đơn trong ngày. Hóa đơn cũ chỉ chủ tiệm xem được.', 'err');
     redirect(url('orders'));
 }
@@ -16,7 +16,37 @@ $isOwner = current_user()['role'] === 'owner';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = post('action');
     $editable = $o['status'] === 'unpaid';
-    if ($a === 'paid' && $editable) {
+    if ($a === 'paid' && in_array($o['status'], ['unpaid', 'debt'], true) && ((int)$o['prepaid'] > 0 || $o['status'] === 'debt')) {
+        // Đơn đã cọc / trả dần / ghi nợ: thu nốt phần còn lại
+        $left = order_remaining($o);
+        order_receive($id, $left, post('payment_method'), 'final');
+        flash('Đã thu ' . money($left) . '. Hóa đơn đã thanh toán đủ.');
+    } elseif ($a === 'partial' && in_array($o['status'], ['unpaid', 'debt'], true)) {
+        $amt = (int)preg_replace('/\D/', '', (string)post('amount'));
+        if ($amt <= 0) {
+            flash('Nhập số tiền khách trả.', 'err');
+        } else {
+            $full = order_receive($id, $amt, post('payment_method'), $o['status'] === 'unpaid' && $o['delivery'] === 'pending' ? 'deposit' : 'partial');
+            flash($full ? 'Đã thu đủ.' : 'Đã thu ' . money(min($amt, order_remaining($o))) . '. Còn lại ' . money(max(0, order_remaining($o) - $amt)) . '.');
+        }
+    } elseif ($a === 'debt' && $editable) {
+        if (!$o['customer_id']) {
+            flash('Ghi nợ cần có khách (số điện thoại). Tạo hóa đơn mới có SĐT khách.', 'err');
+        } else {
+            order_set_debt($id);
+            flash('Đã ghi nợ ' . money(order_remaining($o)) . ' cho khách.');
+        }
+    } elseif ($a === 'delivered' && $o['delivery'] === 'pending') {
+        q("UPDATE orders SET delivery = 'done', updated_at = NOW() WHERE id = ?", [$id]);
+        log_activity('delivery', 'Đã giao ' . $o['code'], $id);
+        flash('Đã đánh dấu giao xong.' . ($o['status'] !== 'paid' ? ' Còn ' . money(order_remaining($o)) . ' chưa thu.' : ''));
+    } elseif ($a === 'delivery_edit' && $o['delivery'] === 'pending') {
+        $dueRaw = str_replace('T', ' ', (string)post('due_at'));
+        q('UPDATE orders SET due_at = ?, recipient = ?, recipient_phone = ?, delivery_addr = ?, card_msg = ? WHERE id = ?',
+            [preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', $dueRaw) ? $dueRaw . ':00' : $o['due_at'], mb_substr(post('recipient'), 0, 100) ?: null,
+             normalize_phone(post('recipient_phone')) ?: null, mb_substr(post('delivery_addr'), 0, 255) ?: null, mb_substr(post('card_msg'), 0, 255) ?: null, $id]);
+        flash('Đã lưu thông tin giao.');
+    } elseif ($a === 'paid' && $editable) {
         $disc = min((int)$o['subtotal'], (int)preg_replace('/\D/', '', (string)post('discount', (string)$o['discount'])));
         if ($disc > (int)$o['discount'] && $disc > max_discount_for((int)$o['subtotal'])) {
             $pct = (int)current_shop()['staff_max_discount'];
@@ -38,8 +68,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         q("UPDATE orders SET status = 'cancelled', updated_at = NOW() WHERE id = ?", [$id]);
         order_on_cancel($id);
         q('UPDATE order_items SET is_new = 0 WHERE order_id = ?', [$id]);
-        log_activity('order_cancel', 'Hủy ' . $o['code'] . ($o['status'] === 'paid' ? ' (đã thu ' . money($o['total']) . ')' : ' (chưa thu, ' . money($o['total']) . ')'), $id);
-        flash('Đã hủy hóa đơn.');
+        log_activity('order_cancel', 'Hủy ' . $o['code'] . ($o['status'] === 'paid' ? ' (đã thu ' . money($o['total']) . ')' : ' (' . order_status_label($o) . ', ' . money($o['total']) . ')'), $id);
+        flash('Đã hủy hóa đơn.' . ($o['status'] !== 'paid' && (int)$o['prepaid'] > 0 ? ' Khách đã trả trước / cọc ' . money($o['prepaid']) . ': nhớ hoàn lại cho khách hoặc ghi vào sổ thu chi nếu giữ cọc.' : ''), $o['status'] !== 'paid' && (int)$o['prepaid'] > 0 ? 'err' : 'ok');
     } elseif ($a === 'seen') {
         q('UPDATE order_items SET is_new = 0 WHERE order_id = ?', [$id]);
     } elseif ($editable && in_array($a, ['inc', 'dec', 'del'], true)) {
@@ -90,6 +120,39 @@ layout_start('Hóa đơn ' . $o['code']);
   <?php endif; ?>
 </div>
 
+<?php if ($o['delivery'] !== 'none'): ?>
+<div class="card noprint delcard">
+  <h3 style="margin-top:0">🚚 <?= h(delivery_word()) ?> <span class="tag <?= $o['delivery'] === 'done' ? 'done' : 'pending' ?>"><?= $o['delivery'] === 'done' ? 'Đã giao' : 'Chờ giao' ?></span></h3>
+  <?php if ($o['delivery'] === 'pending'): ?>
+  <form method="post" class="grid"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
+    <label>Giao lúc<input type="datetime-local" name="due_at" value="<?= $o['due_at'] ? date('Y-m-d\TH:i', strtotime($o['due_at'])) : '' ?>"></label>
+    <label>Người nhận<input name="recipient" value="<?= h((string)$o['recipient']) ?>"></label>
+    <label>SĐT người nhận<input name="recipient_phone" value="<?= h((string)$o['recipient_phone']) ?>"></label>
+    <label>Địa chỉ<input name="delivery_addr" value="<?= h((string)$o['delivery_addr']) ?>"></label>
+    <?php if (industry_key($shop['industry']) === 'flowers' || $o['card_msg']): ?><label class="wide">Lời nhắn thiệp<input name="card_msg" value="<?= h((string)$o['card_msg']) ?>"></label><?php endif; ?>
+    <div class="wide actions"><button class="btn small alt" name="action" value="delivery_edit">Lưu</button>
+      <button class="btn small" name="action" value="delivered" onclick="return confirm('Đánh dấu đã giao xong?')">✓ Đã giao xong</button>
+      <?php if ($o['recipient_phone']): ?><a class="btn small alt" href="tel:<?= h($o['recipient_phone']) ?>">Gọi người nhận</a><?php endif; ?></div>
+  </form>
+  <?php else: ?><p class="muted">Đã giao. Hẹn giao <?= $o['due_at'] ? date('H:i d/m/Y', strtotime($o['due_at'])) : '' ?><?= $o['delivery_addr'] ? ' · ' . h($o['delivery_addr']) : '' ?></p><?php endif; ?>
+</div>
+<?php endif; ?>
+
+<?php if (in_array($o['status'], ['unpaid', 'debt'], true) && ((int)$o['prepaid'] > 0 || $o['status'] === 'debt')):
+    $pays = q('SELECT * FROM order_payments WHERE order_id = ? ORDER BY id', [$id])->fetchAll(); ?>
+<form method="post" class="card noprint paycard"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
+  <h3 style="margin-top:0"><?= $o['status'] === 'debt' ? '📒 Khách đang nợ' : '💵 Thanh toán' ?></h3>
+  <div class="sum"><span>Tổng hóa đơn</span><b><?= money($o['total']) ?></b></div>
+  <?php foreach ($pays as $p): ?><div class="sum muted"><span><?= ['deposit' => 'Đặt cọc', 'partial' => 'Trả trước', 'final' => 'Thu nốt'][$p['kind']] ?> <?= date('d/m H:i', strtotime($p['created_at'])) ?> · <?= $p['method'] === 'cash' ? 'tiền mặt' : 'chuyển khoản' ?></span><b>−<?= money($p['amount']) ?></b></div><?php endforeach; ?>
+  <div class="sum big"><span>Còn lại</span><b><?= money(order_remaining($o)) ?></b></div>
+  <div class="grid2">
+    <label>Hình thức<select name="payment_method"><option value="cash">Tiền mặt</option><option value="transfer">Chuyển khoản (QR)</option></select></label>
+    <label>Khách trả một phần (đ)<input name="amount" inputmode="numeric" placeholder="VD: 200000"></label>
+  </div>
+  <div class="actions"><button class="btn" name="action" value="paid">Thu đủ <?= money(order_remaining($o)) ?></button><button class="btn alt" name="action" value="partial">Thu một phần</button></div>
+</form>
+<?php endif; ?>
+
 <?php if ($o['status'] === 'unpaid'): ?>
 <div class="pos noprint">
   <div class="card">
@@ -116,14 +179,17 @@ layout_start('Hóa đơn ' . $o['code']);
       </select><button class="btn small alt">Đổi <?= mb_strtolower(seat_word()) ?></button></form>
     <?php endif; ?>
   </div>
+  <?php if ((int)$o['prepaid'] === 0): ?>
   <form method="post" class="card"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
     <h3 style="margin-top:0">Tính tiền</h3>
     <div class="sum"><span>Tạm tính</span><b><?= money($o['subtotal']) ?></b></div>
     <label>Giảm giá (đ)<input name="discount" inputmode="numeric" value="<?= (int)$o['discount'] ?>"<?= !$isOwner && (int)$shop['staff_max_discount'] === 0 ? ' readonly' : '' ?>><?php if (!$isOwner): ?><small class="muted"><?= (int)$shop['staff_max_discount'] > 0 ? 'Nhân viên giảm tối đa ' . (int)$shop['staff_max_discount'] . '% (' . money(max_discount_for((int)$o['subtotal'])) . ')' : 'Chỉ chủ tiệm được giảm giá' ?></small><?php endif; ?></label>
     <label>Hình thức<select name="payment_method"><option value="cash">Tiền mặt</option><option value="transfer">Chuyển khoản (QR)</option></select></label>
     <button class="btn full" name="action" value="paid" <?= $items ? '' : 'disabled' ?>>Đã thu tiền</button>
+    <?php if ($customer && !$o['table_no']): ?><button class="btn alt full" name="action" value="debt" onclick="return confirm('Khách lấy hàng và trả sau? Hóa đơn chuyển sang Ghi nợ.')" style="margin-top:8px">Ghi nợ (khách trả sau)</button><?php endif; ?>
     <p class="muted">Khách chuyển khoản: cho khách quét mã QR trên hóa đơn bên dưới.</p>
   </form>
+  <?php endif; ?>
 </div>
 <?php endif; ?>
 <?php require APP_ROOT . '/inc/invoice_body.php'; ?>

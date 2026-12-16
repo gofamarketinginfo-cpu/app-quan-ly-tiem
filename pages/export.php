@@ -34,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     @set_time_limit(120);
     $range = [$sid, $from, $to];
     $fmt = fn($d) => $d ? date('d/m/Y H:i', strtotime($d)) : '';
-    $status = ['paid' => 'Đã thu', 'unpaid' => 'Chưa thu', 'cancelled' => 'Đã hủy'];
+    $status = ['paid' => 'Đã thu', 'unpaid' => 'Chưa thu', 'cancelled' => 'Đã hủy', 'debt' => 'Ghi nợ'];
     $sheets = [];
     foreach ($pick as $k) {
         if ($k === 'orders') {
@@ -43,12 +43,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 WHERE o.shop_id = ? AND ((o.created_at >= ? AND o.created_at < ? + INTERVAL 1 DAY) OR (o.paid_at >= ? AND o.paid_at < ? + INTERVAL 1 DAY))
                 ORDER BY o.id", [$sid, $from, $to, $from, $to])->fetchAll();
             $sheets['Hóa đơn'] = [
-                'head' => ['Mã', 'Ngày tạo', 'Ngày thu tiền', 'Trạng thái', 'Khách', 'SĐT khách', seat_word(), 'Nguồn', 'Nhân viên tạo', 'Tạm tính', 'Giảm giá', 'Tổng cộng', 'Thanh toán', 'Ghi chú'],
-                'widths' => [10, 17, 17, 11, 20, 13, 8, 10, 16, 12, 11, 12, 13, 30],
+                'head' => ['Mã', 'Ngày tạo', 'Ngày thu tiền', 'Trạng thái', 'Khách', 'SĐT khách', seat_word(), 'Nguồn', 'Nhân viên tạo', 'Tạm tính', 'Giảm giá', 'Tổng cộng', 'Đã thu trước / cọc', 'Còn nợ', 'Thanh toán', 'Ghi chú'],
+                'widths' => [10, 17, 17, 11, 20, 13, 8, 10, 16, 12, 11, 12, 12, 12, 13, 30],
                 'rows' => array_map(fn($o) => [
                     $o['code'], $fmt($o['created_at']), $o['status'] === 'paid' ? $fmt($o['paid_at']) : '', $status[$o['status']] ?? $o['status'],
                     $o['cname'] ?? 'Khách lẻ', $o['cphone'] ?? '', (string)($o['table_no'] ?? ''), $o['source'] === 'qr' ? 'Khách quét QR' : 'Tại quầy',
-                    $o['uname'] ?? '', (int)$o['subtotal'], (int)$o['discount'], (int)$o['total'],
+                    $o['uname'] ?? '', (int)$o['subtotal'], (int)$o['discount'], (int)$o['total'], (int)$o['prepaid'], $o['status'] === 'debt' ? order_remaining($o) : 0,
                     $o['payment_method'] === 'transfer' ? 'Chuyển khoản' : 'Tiền mặt', (string)$o['note'],
                 ], $rows),
             ];
@@ -105,11 +105,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     (int)$m['cost'], $m['expiry'] ? date('d/m/Y', strtotime($m['expiry'])) : '', (string)$m['note'], $m['user_name']], $rows),
             ];
         } elseif ($k === 'cashbook') {
-            $sales = q("SELECT DATE(paid_at) d, COUNT(*) n, SUM(total) s, SUM(CASE WHEN payment_method='cash' THEN total ELSE 0 END) cash
-                FROM orders WHERE shop_id = ? AND status = 'paid' AND paid_at >= ? AND paid_at < ? + INTERVAL 1 DAY GROUP BY DATE(paid_at)", $range)->fetchAll();
+            $sales = q("SELECT d, SUM(n) n, SUM(s) s, SUM(cash) cash FROM (
+                SELECT DATE(paid_at) d, COUNT(*) n, SUM(total) s, SUM(CASE WHEN payment_method='cash' THEN total ELSE 0 END) cash
+                FROM orders WHERE shop_id = ? AND status = 'paid' AND split_pay = 0 AND paid_at >= ? AND paid_at < ? + INTERVAL 1 DAY GROUP BY DATE(paid_at)
+                UNION ALL
+                SELECT DATE(created_at) d, COUNT(*) n, SUM(amount) s, SUM(CASE WHEN method='cash' THEN amount ELSE 0 END) cash
+                FROM order_payments WHERE shop_id = ? AND created_at >= ? AND created_at < ? + INTERVAL 1 DAY GROUP BY DATE(created_at)
+                ) x GROUP BY d", [$sid, $from, $to, $sid, $from, $to])->fetchAll();
             $lines = [];
             foreach ($sales as $s) {
-                $lines[] = [$s['d'], 0, date('d/m/Y', strtotime($s['d'])), 'Thu', 'Bán hàng (' . $s['n'] . ' hóa đơn)', (int)$s['s'], 0,
+                $lines[] = [$s['d'], 0, date('d/m/Y', strtotime($s['d'])), 'Thu', 'Bán hàng (' . $s['n'] . ' lần thu)', (int)$s['s'], 0,
                     'TM ' . (int)$s['cash'] . ' / CK ' . ((int)$s['s'] - (int)$s['cash']), ''];
             }
             foreach (q('SELECT * FROM cashbook WHERE shop_id = ? AND entry_date BETWEEN ? AND ? ORDER BY entry_date, id', $range)->fetchAll() as $e) {

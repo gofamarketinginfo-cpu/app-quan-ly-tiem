@@ -5,9 +5,11 @@ $itemsRows = q('SELECT * FROM order_items WHERE order_id = ?', [$o['id']])->fetc
 $cust = $o['customer_id'] ? q('SELECT name, phone FROM customers WHERE id = ?', [$o['customer_id']])->fetch() : null;
 // Mã QR chuyển khoản: in trên mọi hóa đơn (trừ hóa đơn đã hủy) khi tiệm đã nhập tài khoản ngân hàng.
 // Chưa thanh toán hoặc trả bằng chuyển khoản: mã có sẵn số tiền + mã hóa đơn. Đã trả tiền mặt: mã chỉ có tài khoản.
-$qrWithAmount = $o['status'] === 'unpaid' || $o['payment_method'] === 'transfer';
+$owing = in_array($o['status'], ['unpaid', 'debt'], true);
+$qrWithAmount = $owing || $o['payment_method'] === 'transfer';
+$qrAmount = $owing ? order_remaining($o) : (int)$o['total'];
 $qr = $o['status'] !== 'cancelled'
-    ? vietqr_payload($shopRow, $qrWithAmount ? (int)$o['total'] : 0, $qrWithAmount ? $o['code'] : '') : null;
+    ? vietqr_payload($shopRow, $qrWithAmount ? $qrAmount : 0, $qrWithAmount ? $o['code'] : '') : null;
 ?>
 <?php $paper = in_array($shopRow['paper'] ?? 'a6', ['a6', '80', '58'], true) ? ($shopRow['paper'] ?? 'a6') : 'a6'; ?>
 <?php if ($paper === 'a6'): ?><style>@page{size:105mm 148mm;margin:5mm}</style>
@@ -31,12 +33,24 @@ $qr = $o['status'] !== 'cancelled'
     <tr><td colspan="3">Tạm tính</td><td class="r"><?= money($o['subtotal']) ?></td></tr>
     <?php if ($o['discount']): ?><tr><td colspan="3">Giảm giá</td><td class="r">-<?= money($o['discount']) ?></td></tr><?php endif; ?>
     <tr class="total"><td colspan="3">TỔNG CỘNG</td><td class="r"><?= money($o['total']) ?></td></tr>
+    <?php if ($owing && (int)$o['prepaid'] > 0): ?>
+    <tr><td colspan="3">Đã trả trước / đặt cọc</td><td class="r">-<?= money($o['prepaid']) ?></td></tr>
+    <tr class="total"><td colspan="3"><?= $o['status'] === 'debt' ? 'CÒN NỢ' : 'CÒN PHẢI TRẢ' ?></td><td class="r"><?= money(order_remaining($o)) ?></td></tr>
+    <?php elseif ($o['status'] === 'debt'): ?><tr class="total"><td colspan="3">CÒN NỢ</td><td class="r"><?= money($o['total']) ?></td></tr><?php endif; ?>
   </table>
+  <?php if (($o['delivery'] ?? 'none') !== 'none'): ?>
+  <div class="inv-del">
+    <b><?= h(delivery_word($shopRow)) ?>:</b> <?= $o['due_at'] ? date('H:i d/m/Y', strtotime($o['due_at'])) : '' ?>
+    <?php if ($o['recipient'] || $o['recipient_phone']): ?><br>Người nhận: <?= h(trim($o['recipient'] . ' ' . $o['recipient_phone'])) ?><?php endif; ?>
+    <?php if ($o['delivery_addr']): ?><br>Địa chỉ: <?= h($o['delivery_addr']) ?><?php endif; ?>
+    <?php if ($o['card_msg']): ?><br>Lời nhắn: <i>“<?= h($o['card_msg']) ?>”</i><?php endif; ?>
+  </div>
+  <?php endif; ?>
   <p>Thanh toán: <?= $o['payment_method'] === 'transfer' ? 'Chuyển khoản' : 'Tiền mặt' ?> ·
-    <b><?= ['paid' => 'Đã thanh toán', 'unpaid' => 'Chưa thanh toán', 'cancelled' => 'Đã hủy'][$o['status']] ?></b></p>
+    <b><?= $o['status'] === 'paid' ? 'Đã thanh toán' : ($o['status'] === 'unpaid' && !(int)$o['prepaid'] ? 'Chưa thanh toán' : h(order_status_label($o))) ?></b></p>
   <?php if ($qr): ?>
     <div class="c inv-qr">
-      <div class="inv-qr-title"><?= $o['status'] === 'unpaid' ? 'QUÉT MÃ ĐỂ THANH TOÁN ' . money($o['total']) : 'MÃ QR CHUYỂN KHOẢN CỦA TIỆM' ?></div>
+      <div class="inv-qr-title"><?= $owing ? 'QUÉT MÃ ĐỂ THANH TOÁN ' . money($qrAmount) : 'MÃ QR CHUYỂN KHOẢN CỦA TIỆM' ?></div>
       <div class="qr inv-qr-img" data-payload="<?= h($qr) ?>"></div>
       <div><b><?= h(BANKS[$shopRow['bank_bin']] ?? '') ?></b> · <b><?= h($shopRow['bank_account']) ?></b></div>
       <?php if ($shopRow['bank_holder']): ?><div><?= h($shopRow['bank_holder']) ?></div><?php endif; ?>
