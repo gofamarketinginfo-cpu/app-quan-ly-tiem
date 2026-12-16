@@ -408,3 +408,6 @@ form.qty{display:inline-flex;align-items:center}
 .privacy-band{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
 .privacy-band .card b{display:block;margin:6px 0 4px}
 .privacy-band .card p{margin:0;color:var(--mute);font-size:14px}
+/* v0.8.1: xóa tiệm */
+.danger-zone{border:1px solid #fecaca;background:var(--err-50);margin-top:28px}
+.danger-zone summary{cursor:pointer;font-weight:700;color:var(--err)}

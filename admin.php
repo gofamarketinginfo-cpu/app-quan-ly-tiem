@@ -82,6 +82,29 @@ if (!admin()) {
     exit;
 }
 
+/** Xóa vĩnh viễn một tiệm: hóa đơn, lịch hẹn, khách, danh mục, tài khoản và ảnh tải lên. */
+function delete_shop_data(int $id): void
+{
+    db()->beginTransaction();
+    q('DELETE oi FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE o.shop_id = ?', [$id]);
+    foreach (['bookings', 'orders', 'customers', 'products', 'users'] as $t) {
+        q("DELETE FROM $t WHERE shop_id = ?", [$id]);
+    }
+    q('DELETE FROM shops WHERE id = ?', [$id]);
+    db()->commit();
+    // Ảnh của tiệm: DATA_DIR/uploads/<id>/ (và thư mục cũ trong code, nếu còn)
+    foreach ([DATA_DIR . '/uploads/' . $id, APP_ROOT . '/uploads/' . $id] as $dir) {
+        if (is_dir($dir)) {
+            foreach (glob($dir . '/*') ?: [] as $f) {
+                if (is_file($f)) {
+                    @unlink($f);
+                }
+            }
+            @rmdir($dir);
+        }
+    }
+}
+
 // ---------- Hành động POST ----------
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $act = post('action');
@@ -107,6 +130,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         );
         flash('Đã lưu thông tin tiệm.');
         redirect(aurl('shop', ['id' => $id]));
+    }
+    if ($act === 'delete_shop' && $id) {
+        $shop = q('SELECT id, name FROM shops WHERE id = ?', [$id])->fetch();
+        if (!$shop) {
+            flash('Không tìm thấy tiệm.', 'err');
+            redirect(aurl('shops'));
+        }
+        $typed = trim(preg_replace('/\s+/u', ' ', post('confirm_name')));
+        $real = trim(preg_replace('/\s+/u', ' ', $shop['name']));
+        if (mb_strtolower($typed) !== mb_strtolower($real)) {
+            flash('Tên tiệm gõ vào không khớp. Chưa xóa gì.', 'err');
+            redirect(aurl('shop', ['id' => $id]));
+        }
+        if (!password_verify((string)($_POST['admin_password'] ?? ''), admin()['password_hash'])) {
+            usleep(500000);
+            flash('Mật khẩu quản trị không đúng. Chưa xóa gì.', 'err');
+            redirect(aurl('shop', ['id' => $id]));
+        }
+        delete_shop_data($id);
+        flash('Đã xóa vĩnh viễn tiệm "' . $shop['name'] . '" cùng toàn bộ dữ liệu và ảnh.');
+        redirect(aurl('shops'));
     }
     if ($act === 'reset_password' && $id) {
         $uid = (int)post('user_id');
@@ -334,6 +378,17 @@ if ($a === 'shop') {
           <input name="password" class="mini" placeholder="Mật khẩu mới" minlength="6" required><button class="link" name="action" value="reset_password">Đặt lại</button></form></td></tr>
       <?php endforeach; ?>
     </table>
+    <details class="card danger-zone">
+      <summary>🗑️ Xóa tiệm này</summary>
+      <p>Dùng khi chủ tiệm không muốn dùng nữa và yêu cầu xóa dữ liệu. <b>Xóa vĩnh viễn, không khôi phục được:</b>
+        toàn bộ hóa đơn, doanh thu, lịch hẹn, khách hàng, danh mục, ảnh, và tài khoản đăng nhập của chủ tiệm, nhân viên.</p>
+      <p class="muted">Nếu chỉ muốn tạm ngưng, hãy đổi Trạng thái sang "Khóa" ở trên (dữ liệu giữ nguyên, mở lại được).</p>
+      <form method="post" class="grid" autocomplete="off"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="action" value="delete_shop">
+        <label>Gõ đúng tên tiệm: <b><?= h($shop['name']) ?></b><input name="confirm_name" required autocomplete="off"></label>
+        <label>Mật khẩu quản trị của bạn<input name="admin_password" type="password" required autocomplete="current-password"></label>
+        <div class="wide"><button class="btn danger">Xóa vĩnh viễn tiệm này</button></div>
+      </form>
+    </details>
     <?php admin_end();
     exit;
 }
