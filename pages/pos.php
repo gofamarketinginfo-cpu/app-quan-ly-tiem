@@ -23,6 +23,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect(url('pos'));
     }
     $discount = min($subtotal, (int)preg_replace('/\D/', '', (string)post('discount')));
+    $maxDisc = max_discount_for($subtotal);
+    if ($discount > $maxDisc) {
+        $pct = (int)current_shop()['staff_max_discount'];
+        flash($pct > 0 ? 'Nhân viên chỉ được giảm tối đa ' . $pct . '% (' . money($maxDisc) . ') cho hóa đơn này. Muốn giảm nhiều hơn, nhờ chủ tiệm.'
+            : 'Nhân viên không được giảm giá. Muốn giảm giá, nhờ chủ tiệm.', 'err');
+        redirect(url('pos'));
+    }
     $total = $subtotal - $discount;
     $method = post('payment_method') === 'transfer' ? 'transfer' : 'cash';
     $status = post('paid') === '1' ? 'paid' : 'unpaid';
@@ -48,10 +55,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         q('UPDATE orders SET user_id = COALESCE(user_id, ?), payment_method = ? WHERE id = ?', [$user['id'], $method, $oid]);
         if ($discount) {
             q('UPDATE orders SET total = subtotal - LEAST(subtotal, discount + ?), discount = LEAST(subtotal, discount + ?) WHERE id = ?', [$discount, $discount, $oid]);
+            log_activity('discount', 'Giảm ' . money($discount) . ' cho ' . $code, $oid);
         }
+        log_activity('order_new', ($existing ? 'Thêm món vào ' : 'Tạo ') . $code . ' (' . seat_word() . ' ' . $tableNo . '): ' . money($subtotal), $oid);
         if ($status === 'paid') {
-            q("UPDATE orders SET status = 'paid' WHERE id = ?", [$oid]);
+            q("UPDATE orders SET status = 'paid', paid_at = NOW() WHERE id = ?", [$oid]);
             q('UPDATE order_items SET is_new = 0 WHERE order_id = ?', [$oid]);
+            $o = q('SELECT total FROM orders WHERE id = ?', [$oid])->fetch();
+            log_activity('order_paid', 'Thu ' . money($o['total']) . ' ' . ($method === 'transfer' ? 'chuyển khoản' : 'tiền mặt') . ' cho ' . $code, $oid);
         }
         if ($existing) {
             flash('Đã thêm vào đơn đang mở của ' . seat_word() . ' ' . $tableNo . '.');
@@ -61,8 +72,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         db()->beginTransaction();
         $code = next_order_code($sid);
         q(
-            'INSERT INTO orders (shop_id, code, customer_id, user_id, table_no, subtotal, discount, total, payment_method, status, note, token)
-             VALUES (?,?,?,?,NULL,?,?,?,?,?,?,?)',
+            'INSERT INTO orders (shop_id, code, customer_id, user_id, table_no, subtotal, discount, total, payment_method, status, note, token, paid_at)
+             VALUES (?,?,?,?,NULL,?,?,?,?,?,?,?,' . ($status === 'paid' ? 'NOW()' : 'NULL') . ')',
             [$sid, $code, $customerId, $user['id'], $subtotal, $discount, $total, $method, $status, post('note') ?: null, bin2hex(random_bytes(16))]
         );
         $oid = (int)db()->lastInsertId();
@@ -70,6 +81,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             q('INSERT INTO order_items (order_id, product_id, name, price, qty, amount) VALUES (?,?,?,?,?,?)', [$oid, $pid, $name, $price, $qty, $amount]);
         }
         db()->commit();
+        log_activity('order_new', 'Tạo ' . $code . ': ' . money($subtotal), $oid);
+        if ($discount) {
+            log_activity('discount', 'Giảm ' . money($discount) . ' cho ' . $code, $oid);
+        }
+        if ($status === 'paid') {
+            log_activity('order_paid', 'Thu ' . money($total) . ' ' . ($method === 'transfer' ? 'chuyển khoản' : 'tiền mặt') . ' cho ' . $code, $oid);
+        }
     }
     if (!empty($_POST['booking_id'])) {
         q("UPDATE bookings SET status = 'done' WHERE id = ? AND shop_id = ?", [(int)$_POST['booking_id'], $sid]);
@@ -127,7 +145,7 @@ layout_start('Bán hàng');
     <?php endif; ?>
     <div id="cart"><p class="muted">Bấm vào dịch vụ/món để thêm.</p></div>
     <div class="sum"><span>Tạm tính</span><b id="subtotal">0 đ</b></div>
-    <label>Giảm giá (đ)<input name="discount" id="discount" inputmode="numeric" value="0"></label>
+    <label>Giảm giá (đ)<input name="discount" id="discount" inputmode="numeric" value="0"<?= $user['role'] !== 'owner' && (int)current_shop()['staff_max_discount'] === 0 ? ' readonly' : '' ?>><?php if ($user['role'] !== 'owner'): ?><small class="muted"><?= (int)current_shop()['staff_max_discount'] > 0 ? 'Nhân viên giảm tối đa ' . (int)current_shop()['staff_max_discount'] . '% hóa đơn' : 'Chỉ chủ tiệm được giảm giá' ?></small><?php endif; ?></label>
     <div class="sum big"><span>Tổng cộng</span><b id="total">0 đ</b></div>
     <label>SĐT khách (để tích lũy lịch sử)<input name="customer_phone" inputmode="tel" value="<?= h($prefill['phone'] ?? '') ?>"></label>
     <label>Tên khách<input name="customer_name" value="<?= h($prefill['name'] ?? '') ?>"></label>

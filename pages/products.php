@@ -31,6 +31,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if ($action === 'delete' && $id) {
         q('UPDATE products SET active = 0 WHERE id = ? AND shop_id = ?', [$id, $sid]);
+        $pn = q('SELECT name FROM products WHERE id = ? AND shop_id = ?', [$id, $sid])->fetchColumn();
+        log_activity('product', 'Ẩn "' . $pn . '"');
         flash('Đã ẩn mục.');
         redirect(url('products'));
     }
@@ -80,10 +82,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($old) {
         q('UPDATE products SET name=?, price=?, duration_min=?, category=?, is_service=?, image=?, description=? WHERE id=? AND shop_id=?',
             [$name, $price, $dur, $cat ?: null, $isService, $image, $desc ?: null, $id, $sid]);
+        if ((int)$old['price'] !== $price) {
+            log_activity('price', '"' . $name . '": ' . money($old['price']) . ' → ' . money($price));
+        }
         flash('Đã cập nhật "' . $name . '".');
     } else {
         q('INSERT INTO products (shop_id, name, price, duration_min, category, is_service, image, description) VALUES (?,?,?,?,?,?,?,?)',
             [$sid, $name, $price, $dur, $cat ?: null, $isService, $image, $desc ?: null]);
+        log_activity('product', 'Thêm "' . $name . '" giá ' . money($price));
         flash('Đã thêm "' . $name . '".');
     }
     redirect(url('products'));

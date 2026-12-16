@@ -42,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $phone = normalize_phone(post('phone'));
     if (post('website') !== '') {
         $error = 'Yêu cầu không hợp lệ.';
-    } elseif (count($_SESSION['qr_count']) >= 15) {
+    } elseif (count($_SESSION['qr_count']) >= 15 || attempts_count('qr', $sid . '|' . client_ip(), 60) >= 120) {
         $error = 'Bạn đã gửi quá nhiều lần. Vui lòng gọi nhân viên.';
     } elseif (!$lines) {
         $error = 'Bạn chưa chọn ' . ($isFood ? 'món' : 'dịch vụ') . ' nào.';
@@ -54,6 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $note = trim(($who !== '' && !$cid ? $who . ': ' : '') . mb_substr(post('note'), 0, 200));
         $o = add_to_table_order($sid, $table, $lines, 'qr', $cid, $note !== '' ? $note : null, true);
         $_SESSION['qr_count'][] = time();
+        attempt_add('qr', $sid . '|' . client_ip());
         $_SESSION['qr_orders'][$sid] = $o['token'];
         redirect($self . '&ok=1');
     }

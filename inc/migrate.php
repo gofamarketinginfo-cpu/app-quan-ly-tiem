@@ -3,7 +3,7 @@
  * Nâng cấp database. Chạy nhiều lần vẫn an toàn, không xóa dữ liệu.
  * schema.sql = cấu trúc bản 0.1.0; các bước dưới đây nâng lên bản mới nhất.
  */
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 
 function mig_column_exists(PDO $pdo, string $table, string $col): bool
 {
@@ -118,6 +118,60 @@ function run_migrations(PDO $pdo): array
             $pdo->exec('ALTER TABLE users ADD can_view_revenue TINYINT(1) NOT NULL DEFAULT 0');
         }
         $done[] = 'Nâng database lên phiên bản 6 (phân quyền xem doanh thu cho nhân viên).';
+    }
+
+    if ($ver < 7) {
+        // Doanh thu tính theo giờ thu tiền (không theo giờ tạo đơn)
+        if (!mig_column_exists($pdo, 'orders', 'paid_at')) {
+            $pdo->exec('ALTER TABLE orders ADD paid_at DATETIME DEFAULT NULL, ADD KEY idx_paid (shop_id, paid_at)');
+            $pdo->exec("UPDATE orders SET paid_at = COALESCE(updated_at, created_at) WHERE status IN ('paid','cancelled')");
+        }
+        // Mã hóa đơn tăng dần theo từng tiệm, không bị trùng khi 2 máy tạo đơn cùng lúc
+        if (!mig_column_exists($pdo, 'shops', 'order_seq')) {
+            $pdo->exec('ALTER TABLE shops ADD order_seq INT UNSIGNED NOT NULL DEFAULT 0');
+            $pdo->exec("UPDATE shops s SET order_seq = (SELECT COALESCE(MAX(CAST(SUBSTRING(o.code, 3) AS UNSIGNED)), 0) FROM orders o WHERE o.shop_id = s.id)");
+        }
+        // Chống gian lận: giới hạn giảm giá của nhân viên, quyền bớt món; khổ giấy in hóa đơn
+        if (!mig_column_exists($pdo, 'shops', 'staff_max_discount')) {
+            $pdo->exec('ALTER TABLE shops ADD staff_max_discount TINYINT UNSIGNED NOT NULL DEFAULT 10');
+        }
+        if (!mig_column_exists($pdo, 'shops', 'staff_can_remove')) {
+            $pdo->exec('ALTER TABLE shops ADD staff_can_remove TINYINT(1) NOT NULL DEFAULT 1');
+        }
+        if (!mig_column_exists($pdo, 'shops', 'paper')) {
+            $pdo->exec("ALTER TABLE shops ADD paper VARCHAR(5) NOT NULL DEFAULT 'a6'");
+        }
+        // Đếm số lần thử (đăng nhập sai, đặt lịch, gọi món) để chặn dò mật khẩu và spam
+        $pdo->exec("CREATE TABLE IF NOT EXISTS attempts (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            kind VARCHAR(20) NOT NULL,
+            k VARCHAR(120) NOT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_kind (kind, k, created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        // Nhật ký hoạt động trong tiệm: ai làm gì, lúc nào
+        $pdo->exec("CREATE TABLE IF NOT EXISTS activity_log (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            shop_id INT UNSIGNED NOT NULL,
+            user_id INT UNSIGNED DEFAULT NULL,
+            user_name VARCHAR(120) NOT NULL DEFAULT '',
+            action VARCHAR(40) NOT NULL,
+            detail VARCHAR(255) DEFAULT NULL,
+            order_id INT UNSIGNED DEFAULT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_shop (shop_id, created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        // Yêu cầu lấy lại mật khẩu của chủ tiệm (quản trị xử lý)
+        $pdo->exec("CREATE TABLE IF NOT EXISTS password_requests (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            shop_id INT UNSIGNED NOT NULL,
+            user_id INT UNSIGNED NOT NULL,
+            status ENUM('pending','done','dismissed') NOT NULL DEFAULT 'pending',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            handled_at DATETIME DEFAULT NULL,
+            KEY idx_status (status, created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        $done[] = 'Nâng database lên phiên bản 7 (chống dò mật khẩu, nhật ký hoạt động, doanh thu theo giờ thu tiền).';
     }
 
     $pdo->prepare("REPLACE INTO settings (k, v) VALUES ('schema_version', ?)")->execute([(string)SCHEMA_VERSION]);

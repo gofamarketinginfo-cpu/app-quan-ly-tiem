@@ -14,10 +14,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash(upgrade_note($limit . ' người dùng'), 'err');
         } elseif ($u) {
             q('UPDATE users SET active = 1 - active WHERE id = ? AND shop_id = ?', [$id, $sid]);
+            log_activity('staff', ($u['active'] ? 'Khóa' : 'Mở lại') . ' tài khoản ' . q('SELECT name FROM users WHERE id = ?', [$id])->fetchColumn());
             flash('Đã cập nhật trạng thái.');
         }
     } elseif ($action === 'revenue' && $id && $id !== (int)$me['id']) {
         q("UPDATE users SET can_view_revenue = 1 - can_view_revenue WHERE id = ? AND shop_id = ? AND role = 'staff'", [$id, $sid]);
+        $su = q('SELECT name, can_view_revenue FROM users WHERE id = ? AND shop_id = ?', [$id, $sid])->fetch();
+        if ($su) {
+            log_activity('staff', ($su['can_view_revenue'] ? 'Cho phép ' : 'Bỏ quyền ') . $su['name'] . ' xem doanh thu');
+        }
         flash('Đã cập nhật quyền xem doanh thu.');
     } elseif ($action === 'bookable' && $id) {
         q('UPDATE users SET bookable = 1 - bookable WHERE id = ? AND shop_id = ?', [$id, $sid]);
@@ -28,6 +33,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('Mật khẩu cần ít nhất 6 ký tự.', 'err');
         } else {
             q('UPDATE users SET password_hash = ? WHERE id = ? AND shop_id = ?', [password_hash($pass, PASSWORD_DEFAULT), $id, $sid]);
+            $su = q('SELECT name, phone FROM users WHERE id = ? AND shop_id = ?', [$id, $sid])->fetch();
+            if ($su) {
+                attempts_clear('login', $su['phone']);
+                log_activity('password', 'Đặt lại mật khẩu cho ' . $su['name']);
+            }
             flash('Đã đổi mật khẩu.');
         }
     } elseif ($action === 'add') {
@@ -45,6 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 "INSERT INTO users (shop_id, name, phone, password_hash, role, bookable) VALUES (?,?,?,?, 'staff', ?)",
                 [$sid, $name, $phone, password_hash($pass, PASSWORD_DEFAULT), feature('booking') && post('bookable') === '1' ? 1 : 0]
             );
+            log_activity('staff', 'Thêm nhân viên ' . $name . ' (' . $phone . ')');
             flash('Đã thêm nhân viên ' . $name . '.');
         }
     }

@@ -5,11 +5,11 @@ $sid = sid();
 $money = can_see_money();
 $support = is_support_mode();
 $today = q(
-    "SELECT COUNT(*) n, COALESCE(SUM(total),0) s FROM orders WHERE shop_id = ? AND status = 'paid' AND DATE(created_at) = CURDATE()",
+    "SELECT COUNT(*) n, COALESCE(SUM(total),0) s FROM orders WHERE shop_id = ? AND status = 'paid' AND paid_at >= CURDATE()",
     [$sid]
 )->fetch();
 $month = q(
-    "SELECT COALESCE(SUM(total),0) FROM orders WHERE shop_id = ? AND status = 'paid' AND created_at >= DATE_FORMAT(NOW(), '%Y-%m-01')",
+    "SELECT COALESCE(SUM(total),0) FROM orders WHERE shop_id = ? AND status = 'paid' AND paid_at >= DATE_FORMAT(NOW(), '%Y-%m-01')",
     [$sid]
 )->fetchColumn();
 $bookings = q(

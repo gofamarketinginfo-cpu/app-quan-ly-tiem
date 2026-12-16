@@ -18,11 +18,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($bin !== '' && !isset(BANKS[$bin])) {
         flash('Ngân hàng không hợp lệ.', 'err');
     } else {
+        $holder = mb_strtoupper(post('bank_holder'));
+        if (is_support_mode()) {
+            // Quản trị hỗ trợ KHÔNG được đổi tài khoản nhận tiền của tiệm
+            [$bin, $acc, $holder] = [(string)$shop['bank_bin'], (string)$shop['bank_account'], (string)$shop['bank_holder']];
+        } elseif ($bin !== (string)$shop['bank_bin'] || $acc !== (string)$shop['bank_account'] || $holder !== (string)$shop['bank_holder']) {
+            log_activity('bank', 'Đổi tài khoản nhận tiền: ' . ($shop['bank_account'] ? (BANKS[$shop['bank_bin']] ?? '') . ' ' . $shop['bank_account'] : '(trống)')
+                . ' → ' . ($acc ? (BANKS[$bin] ?? '') . ' ' . $acc : '(trống)'));
+        }
+        $maxDisc = max(0, min(100, (int)post('staff_max_discount', (string)$shop['staff_max_discount'])));
+        $canRemove = post('staff_can_remove', $shop['staff_can_remove'] ? '1' : '0') === '1' ? 1 : 0;
+        $paper = in_array(post('paper'), ['a6', '80', '58'], true) ? post('paper') : $shop['paper'];
+        if ($maxDisc !== (int)$shop['staff_max_discount'] || $canRemove !== (int)$shop['staff_can_remove']) {
+            log_activity('settings', 'Quyền nhân viên: giảm giá tối đa ' . $maxDisc . '%, ' . ($canRemove ? 'được' : 'không được') . ' bớt / xóa món');
+        }
+        q('UPDATE shops SET staff_max_discount = ?, staff_can_remove = ?, paper = ? WHERE id = ?', [$maxDisc, $canRemove, $paper, $shop['id']]);
         q(
             'UPDATE shops SET name=?, phone=?, address=?, bank_bin=?, bank_account=?, bank_holder=?, open_time=?, close_time=?, slot_minutes=?, booking_enabled=?, industry=?, type=?, table_count=? WHERE id=?',
             [
                 $name, normalize_phone(post('phone')) ?: null, post('address') ?: null,
-                $bin ?: null, $acc ?: null, mb_strtoupper(post('bank_holder')) ?: null,
+                $bin ?: null, $acc ?: null, $holder ?: null,
                 $open . ':00', $close . ':00', in_array($slot, [15, 20, 30, 45, 60], true) ? $slot : 30,
                 post('booking_enabled', $shop['booking_enabled'] ? '1' : '0') === '1' ? 1 : 0,
                 $industry, industry_type($industry), max(0, min(200, (int)post('table_count', $shop['table_count']))), $shop['id'],
@@ -57,13 +72,15 @@ layout_start('Cài đặt');
   <?php endif; ?>
 
   <h3 class="wide">Tài khoản nhận chuyển khoản (hiện mã QR trên hóa đơn)</h3>
+  <?php $bankLock = is_support_mode() ? ' disabled' : ''; ?>
+  <?php if ($bankLock): ?><p class="wide flash err" style="margin:0">🔒 Chế độ hỗ trợ: quản trị viên không được đổi tài khoản nhận tiền của tiệm. Chỉ chủ tiệm tự đổi được.</p><?php endif; ?>
   <label>Ngân hàng
-    <select name="bank_bin"><option value="">-- Chọn --</option>
+    <select name="bank_bin"<?= $bankLock ?>><option value="">-- Chọn --</option>
       <?php foreach (BANKS as $bin => $bn): ?><option value="<?= $bin ?>" <?= $shop['bank_bin'] === (string)$bin ? 'selected' : '' ?>><?= h($bn) ?></option><?php endforeach; ?>
     </select>
   </label>
-  <label>Số tài khoản<input name="bank_account" inputmode="numeric" value="<?= h($shop['bank_account']) ?>"></label>
-  <label>Tên chủ tài khoản<input name="bank_holder" value="<?= h($shop['bank_holder']) ?>" placeholder="NGUYEN VAN A"></label>
+  <label>Số tài khoản<input name="bank_account" inputmode="numeric" value="<?= h($shop['bank_account']) ?>"<?= $bankLock ?>></label>
+  <label>Tên chủ tài khoản<input name="bank_holder" value="<?= h($shop['bank_holder']) ?>" placeholder="NGUYEN VAN A"<?= $bankLock ?>></label>
   <?php if ($payQr): ?>
   <div class="wide bankqr-box">
     <div class="bankqr" id="bankqr">
@@ -104,6 +121,26 @@ layout_start('Cài đặt');
   <input type="hidden" name="close_time" value="<?= h(substr($shop['close_time'], 0, 5)) ?>">
   <input type="hidden" name="slot_minutes" value="<?= (int)$shop['slot_minutes'] ?>">
   <?php endif; ?>
+  <h3 class="wide">Quyền của nhân viên (chống thất thoát)</h3>
+  <label>Nhân viên được giảm giá tối đa
+    <select name="staff_max_discount">
+      <?php foreach ([0 => 'Không được giảm giá', 5 => '5% hóa đơn', 10 => '10% hóa đơn', 15 => '15% hóa đơn', 20 => '20% hóa đơn', 30 => '30% hóa đơn', 50 => '50% hóa đơn', 100 => 'Không giới hạn'] as $v => $l): ?>
+        <option value="<?= $v ?>" <?= (int)$shop['staff_max_discount'] === $v ? 'selected' : '' ?>><?= $l ?></option>
+      <?php endforeach; ?>
+    </select>
+  </label>
+  <label>Nhân viên bớt / xóa món trong hóa đơn chưa thu
+    <select name="staff_can_remove"><option value="1" <?= $shop['staff_can_remove'] ? 'selected' : '' ?>>Được phép (có ghi nhật ký)</option><option value="0" <?= !$shop['staff_can_remove'] ? 'selected' : '' ?>>Không được, chỉ chủ tiệm</option></select>
+  </label>
+  <p class="wide muted small" style="margin:0">Mọi lần giảm giá, bớt món, hủy hóa đơn, đổi giá đều được ghi vào <a href="<?= url('log') ?>">Nhật ký hoạt động</a> (ai làm, lúc nào). Chỉ chủ tiệm xem được nhật ký.</p>
+
+  <h3 class="wide">In hóa đơn</h3>
+  <label>Khổ giấy
+    <select name="paper">
+      <?php foreach (PAPER_SIZES as $v => $l): ?><option value="<?= $v ?>" <?= $shop['paper'] === (string)$v ? 'selected' : '' ?>><?= h($l) ?></option><?php endforeach; ?>
+    </select>
+  </label>
+  <p class="muted small" style="align-self:end;margin:0 0 10px">Máy in nhiệt (in bill) thường dùng giấy cuộn 80mm hoặc 58mm. Máy in văn phòng chọn A6.</p>
   <div class="wide"><button class="btn">Lưu cài đặt</button></div>
 </form>
 <?php if ($payQr): ?>

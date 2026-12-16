@@ -8,11 +8,12 @@ $money = can_see_money();
 if (!$money) $date = date('Y-m-d');
 $rows = q(
     'SELECT o.*, c.name cname FROM orders o LEFT JOIN customers c ON c.id = o.customer_id
-     WHERE o.shop_id = ? AND DATE(o.created_at) = ? ORDER BY o.id DESC',
-    [$sid, $date]
+     WHERE o.shop_id = ? AND (DATE(o.created_at) = ? OR DATE(o.paid_at) = ?) ORDER BY o.id DESC',
+    [$sid, $date, $date]
 )->fetchAll();
 $sum = 0;
-foreach ($rows as $r) if ($r['status'] === 'paid') $sum += $r['total'];
+// Doanh thu trong ngày = hóa đơn THU TIỀN trong ngày (đơn mở hôm trước, thu hôm nay vẫn tính hôm nay)
+foreach ($rows as $r) if ($r['status'] === 'paid' && substr((string)$r['paid_at'], 0, 10) === $date) $sum += $r['total'];
 layout_start('Hóa đơn');
 ?>
 <h1>Hóa đơn</h1>
