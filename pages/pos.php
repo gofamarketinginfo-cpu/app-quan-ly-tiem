@@ -21,11 +21,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 continue;
             }
-            $p = q('SELECT id, name, price, pkg_sessions, pkg_days FROM products WHERE id = ? AND shop_id = ? AND is_material = 0', [$pid, $sid])->fetch();
+            $p = q('SELECT id, name, price, pkg_sessions, pkg_days, options FROM products WHERE id = ? AND shop_id = ? AND is_material = 0', [$pid, $sid])->fetch();
             if ($p) {
                 $hasPkgSale = $hasPkgSale || is_package($p);
-                $amount = (int)$p['price'] * $qty;
-                $lines[] = [$p['id'], $p['name'], (int)$p['price'], $qty, $amount];
+                // Size / topping / ghi chú (ăn uống): giá tính lại từ dữ liệu món
+                [$lname, $lprice, $lnote] = has_options($p) ? opt_apply($p, $it['opt'] ?? []) : [$p['name'], (int)$p['price'], null];
+                $amount = $lprice * $qty;
+                $lines[] = [$p['id'], $lname, $lprice, $qty, $amount, $lnote];
                 $subtotal += $amount;
             }
         }
@@ -92,7 +94,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    $lines5 = array_map(fn($l) => [$l[0], $l[1], $l[2], $l[3], null], $lines);
+    $lines5 = array_map(fn($l) => [$l[0], $l[1], $l[2], $l[3], $l[5] ?? null], $lines);
     $existing = $tableNo !== '' ? open_order_for_table($sid, $tableNo) : null;
     if ($tableNo !== '') {
         // Bàn/ghế đang có đơn chưa thanh toán: thêm món vào đơn đó
@@ -125,9 +127,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             [$sid, $code, $customerId, $user['id'], $subtotal, $discount, $total, $method, $status, post('note') ?: null, bin2hex(random_bytes(16))]
         );
         $oid = (int)db()->lastInsertId();
-        foreach ($lines as [$pid, $name, $price, $qty, $amount]) {
-            q('INSERT INTO order_items (order_id, product_id, name, price, qty, amount) VALUES (?,?,?,?,?,?)', [$oid, $pid, $name, $price, $qty, $amount]);
+        foreach ($lines as $l) {
+            [$pid, $name, $price, $qty, $amount] = $l;
+            q('INSERT INTO order_items (order_id, product_id, name, price, qty, amount, note) VALUES (?,?,?,?,?,?,?)', [$oid, $pid, $name, $price, $qty, $amount, $l[5] ?? null]);
         }
+        kitchen_queue($oid);
         db()->commit();
         log_activity('order_new', 'Tạo ' . $code . ': ' . money($subtotal), $oid);
         if ($discount) {
@@ -161,7 +165,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect(url('order', ['id' => $oid]));
 }
 
-$products = q('SELECT id, name, price, category, image, barcode, track_stock, stock, min_stock, unit FROM products WHERE shop_id = ? AND active = 1 AND is_material = 0 ORDER BY category, name', [$sid])->fetchAll();
+$products = q('SELECT id, name, price, category, image, barcode, track_stock, stock, min_stock, unit, options FROM products WHERE shop_id = ? AND active = 1 AND is_material = 0 ORDER BY category, name', [$sid])->fetchAll();
 // Tạo hóa đơn từ lịch hẹn
 $prefill = null;
 if (!empty($_GET['booking'])) {
@@ -190,7 +194,7 @@ layout_start('Bán hàng');
       <button type="button" class="btn alt scanbtn" id="scanbtn" title="Quét mã vạch bằng camera">📷 Quét</button></div>
     <div class="tiles">
       <?php foreach ($products as $p): ?>
-        <button type="button" class="tile" data-id="<?= $p['id'] ?>" data-name="<?= h($p['name']) ?>" data-price="<?= (int)$p['price'] ?>" data-code="<?= h((string)$p['barcode']) ?>">
+        <button type="button" class="tile" data-id="<?= $p['id'] ?>" data-name="<?= h($p['name']) ?>" data-price="<?= (int)$p['price'] ?>" data-code="<?= h((string)$p['barcode']) ?>"<?= has_options($p) ? ' data-opts="' . options_js($p) . '"' : '' ?>>
           <?= product_thumb($p, 'tileimg') ?><span><?= h($p['name']) ?></span><b><?= money($p['price']) ?></b>
           <?php if ($p['track_stock']): ?><small class="stockleft <?= $p['stock'] <= $p['min_stock'] ? 'out' : '' ?>">Còn <?= qty_fmt($p['stock']) ?><?= $p['unit'] ? ' ' . h($p['unit']) : '' ?></small><?php endif; ?>
         </button>
@@ -245,6 +249,7 @@ layout_start('Bán hàng');
   </form>
 </div>
 <script src="assets/scan.js?v=<?= APP_VERSION ?>"></script>
+<script src="assets/options.js?v=<?= APP_VERSION ?>"></script>
 <script>
 (function () {
   var cart = {};
@@ -254,7 +259,7 @@ layout_start('Bán hàng');
     var el = document.getElementById('cart'), sub = 0, html = '';
     Object.keys(cart).forEach(function (id) {
       var it = cart[id]; sub += it.price * it.qty;
-      html += '<div class="line"><span>' + esc(it.name) + '</span>' +
+      html += '<div class="line"><span>' + esc(it.name) + (it.note ? '<br><small class="muted">📝 ' + esc(it.note) + '</small>' : '') + '</span>' +
         '<span class="qty"><button type="button" data-d="-1" data-id="' + id + '">−</button>' + it.qty +
         '<button type="button" data-d="1" data-id="' + id + '">+</button></span><b>' + fmt(it.price * it.qty) + '</b></div>';
     });
@@ -262,10 +267,10 @@ layout_start('Bán hàng');
     var disc = parseInt((document.getElementById('discount').value || '0').replace(/\D/g, ''), 10) || 0;
     document.getElementById('subtotal').textContent = fmt(sub);
     document.getElementById('total').textContent = fmt(Math.max(0, sub - disc));
-    document.getElementById('items').value = JSON.stringify(Object.keys(cart).map(function (id) { return cart[id].pkg ? {id: 0, qty: cart[id].qty, pkg: cart[id].pkg} : {id: +id, qty: cart[id].qty}; }));
+    document.getElementById('items').value = JSON.stringify(Object.keys(cart).map(function (id) { return cart[id].pkg ? {id: 0, qty: cart[id].qty, pkg: cart[id].pkg} : (cart[id].opt ? {id: parseInt(id, 10), qty: cart[id].qty, opt: cart[id].opt} : {id: +id, qty: cart[id].qty}); }));
   }
-  function add(id, name, price, pkg, max) {
-    if (!cart[id]) cart[id] = {name: name, price: price, qty: 0, pkg: pkg || 0, max: max || 0};
+  function add(id, name, price, pkg, max, opt, note) {
+    if (!cart[id]) cart[id] = {name: name, price: price, qty: 0, pkg: pkg || 0, max: max || 0, opt: opt || null, note: note || ''};
     if (cart[id].max && cart[id].qty >= cart[id].max) { alert('Gói chỉ còn ' + cart[id].max + ' buổi.'); return; }
     cart[id].qty++; render();
   }
@@ -296,7 +301,16 @@ layout_start('Bán hàng');
     if (phoneIn.value) loadPkgs();
   }
   document.querySelectorAll('.tile').forEach(function (b) {
-    b.addEventListener('click', function () { add(b.dataset.id, b.dataset.name, +b.dataset.price); });
+    b.addEventListener('click', function () {
+      if (b.dataset.opts && window.qlqOptions) {
+        // Món có size / topping / ghi chú: chọn rồi mới thêm (mỗi kiểu chọn là 1 dòng)
+        qlqOptions(JSON.parse(b.dataset.opts), b.dataset.name, +b.dataset.price, function (r) {
+          add(b.dataset.id + '#' + encodeURIComponent(JSON.stringify(r.sel)), r.label, r.price, 0, 0, r.sel, r.note);
+        });
+        return;
+      }
+      add(b.dataset.id, b.dataset.name, +b.dataset.price);
+    });
   });
   document.getElementById('cart').addEventListener('click', function (e) {
     var t = e.target; if (!t.dataset.id) return;

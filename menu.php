@@ -21,7 +21,7 @@ $self = 'menu.php?' . http_build_query(array_filter(['s' => $slug, 't' => $table
 $place = $table !== '' ? seat_word($shop) . ' ' . $table : 'Tại quầy';
 $verb = $isFood ? 'Gọi món' : 'Chọn dịch vụ';
 
-$products = q('SELECT id, name, price, category, duration_min, image, description FROM products WHERE shop_id = ? AND active = 1 AND is_material = 0 ORDER BY category, name', [$sid])->fetchAll();
+$products = q('SELECT id, name, price, category, duration_min, image, description, options FROM products WHERE shop_id = ? AND active = 1 AND is_material = 0 ORDER BY category, name', [$sid])->fetchAll();
 $byId = array_column($products, null, 'id');
 
 $error = '';
@@ -35,7 +35,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pid = (int)($it['id'] ?? 0);
             $qty = max(1, min(50, (int)($it['qty'] ?? 1)));
             if (isset($byId[$pid])) {
-                $lines[] = [$pid, $byId[$pid]['name'], (int)$byId[$pid]['price'], $qty, null];
+                [$lname, $lprice, $lnote] = has_options($byId[$pid]) ? opt_apply($byId[$pid], $it['opt'] ?? []) : [$byId[$pid]['name'], (int)$byId[$pid]['price'], null];
+                $lines[] = [$pid, $lname, $lprice, $qty, $lnote];
             }
         }
     }
@@ -105,7 +106,7 @@ foreach ($products as $p) {
   <h2 class="mcat"><?= h($cat) ?></h2>
   <div class="mlist">
   <?php foreach ($list as $p): ?>
-    <div class="mitem" data-id="<?= $p['id'] ?>" data-name="<?= h($p['name']) ?>" data-price="<?= (int)$p['price'] ?>">
+    <div class="mitem" data-id="<?= $p['id'] ?>" data-name="<?= h($p['name']) ?>" data-price="<?= (int)$p['price'] ?>"<?= has_options($p) ? ' data-opts="' . options_js($p) . '"' : '' ?>>
       <?= product_thumb($p, 'mimg') ?>
       <div class="minfo"><b><?= h($p['name']) ?></b><?php if ($p['description']): ?><small><?= h($p['description']) ?></small><?php endif; ?><span><?= money($p['price']) ?><?= !$isFood && $p['duration_min'] ? ' · ' . (int)$p['duration_min'] . ' phút' : '' ?></span></div>
       <div class="qty"><button type="button" class="minus" hidden>−</button><i hidden>0</i><button type="button" class="plus">+</button></div>
@@ -131,27 +132,55 @@ foreach ($products as $p) {
   <span id="cartinfo"></span>
   <button class="btn" id="review"><?= h($verb) ?> →</button>
 </div>
+<script src="assets/options.js?v=<?= APP_VERSION ?>"></script>
 <script>
 (function () {
-  var cart = {}, fmt = function (n) { return n.toLocaleString('vi-VN') + ' đ'; };
+  // cart: key -> {id, qty, name, price, opt, note}; món có size/topping: mỗi kiểu chọn là 1 dòng
+  var cart = {}, order = [], fmt = function (n) { return n.toLocaleString('vi-VN') + ' đ'; };
   var esc = function (s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; };
   function update() {
-    var n = 0, sum = 0, rows = '';
+    var n = 0, sum = 0, rows = '', per = {};
+    order.forEach(function (k) {
+      var c = cart[k]; if (!c || !c.qty) return;
+      per[c.id] = (per[c.id] || 0) + c.qty; n += c.qty; sum += c.qty * c.price;
+      rows += '<div class="line"><span>' + esc(c.name) + (c.note ? '<br><small class="muted">📝 ' + esc(c.note) + '</small>' : '') + '</span><span>x' + c.qty + '</span><b>' + fmt(c.qty * c.price) + '</b></div>';
+    });
     document.querySelectorAll('.mitem').forEach(function (el) {
-      var q = cart[el.dataset.id] || 0;
+      var q = per[el.dataset.id] || 0;
       el.querySelector('i').textContent = q;
       el.querySelector('i').hidden = el.querySelector('.minus').hidden = !q;
       el.classList.toggle('on', q > 0);
-      if (q) { n += q; sum += q * el.dataset.price; rows += '<div class="line"><span>' + esc(el.dataset.name) + '</span><span>x' + q + '</span><b>' + fmt(q * el.dataset.price) + '</b></div>'; }
     });
     document.getElementById('cartbar').hidden = !n || !document.getElementById('sendForm').hidden;
     document.getElementById('cartinfo').innerHTML = '<b>' + n + '</b> mục · <b>' + fmt(sum) + '</b>';
     document.getElementById('summary').innerHTML = rows + '<div class="sum big"><span>Tạm tính</span><b>' + fmt(sum) + '</b></div>';
-    document.getElementById('items').value = JSON.stringify(Object.keys(cart).filter(function (k) { return cart[k] > 0; }).map(function (k) { return {id: +k, qty: cart[k]}; }));
+    document.getElementById('items').value = JSON.stringify(order.filter(function (k) { return cart[k] && cart[k].qty > 0; }).map(function (k) {
+      var c = cart[k]; return c.opt ? {id: c.id, qty: c.qty, opt: c.opt} : {id: c.id, qty: c.qty};
+    }));
+  }
+  function put(key, id, name, price, opt, note) {
+    if (!cart[key]) { cart[key] = {id: id, qty: 0, name: name, price: price, opt: opt, note: note}; }
+    order = order.filter(function (k) { return k !== key; }); order.push(key);
+    cart[key].qty++; update();
   }
   document.querySelectorAll('.mitem').forEach(function (el) {
-    el.querySelector('.plus').onclick = function () { cart[el.dataset.id] = (cart[el.dataset.id] || 0) + 1; update(); };
-    el.querySelector('.minus').onclick = function () { cart[el.dataset.id] = Math.max(0, (cart[el.dataset.id] || 0) - 1); update(); };
+    var id = +el.dataset.id;
+    el.querySelector('.plus').onclick = function () {
+      if (el.dataset.opts && window.qlqOptions) {
+        qlqOptions(JSON.parse(el.dataset.opts), el.dataset.name, +el.dataset.price, function (r) {
+          put(id + '#' + encodeURIComponent(JSON.stringify(r.sel)), id, r.label, r.price, r.sel, r.note);
+        });
+        return;
+      }
+      put(String(id), id, el.dataset.name, +el.dataset.price, null, '');
+    };
+    el.querySelector('.minus').onclick = function () {
+      for (var i = order.length - 1; i >= 0; i--) {
+        var c = cart[order[i]];
+        if (c && c.id === id && c.qty > 0) { c.qty--; if (!c.qty) { delete cart[order[i]]; order.splice(i, 1); } break; }
+      }
+      update();
+    };
   });
   document.getElementById('review').onclick = function () {
     document.getElementById('sendForm').hidden = false; update();
