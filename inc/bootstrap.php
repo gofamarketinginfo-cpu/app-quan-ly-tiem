@@ -5,7 +5,7 @@ date_default_timezone_set('Asia/Ho_Chi_Minh');
 mb_internal_encoding('UTF-8');
 
 define('APP_ROOT', dirname(__DIR__));
-define('APP_VERSION', '1.1.0');
+define('APP_VERSION', '1.2.0');
 // Ảnh tải lên: dung lượng tối đa và cạnh dài nhất sau khi thu nhỏ
 const IMG_MAX_BYTES = 3 * 1024 * 1024;
 const IMG_MAX_SIDE = 800;
@@ -40,6 +40,7 @@ require APP_ROOT . '/inc/industries.php';
 require APP_ROOT . '/inc/presets.php';
 require APP_ROOT . '/inc/migrate.php';
 require APP_ROOT . '/inc/stock.php';
+require APP_ROOT . '/inc/packages.php';
 
 ini_set('display_errors', defined('APP_DEBUG') && APP_DEBUG ? '1' : '0');
 error_reporting(E_ALL);
@@ -289,7 +290,7 @@ function can_see_money(): bool
 }
 
 /** Trang chứa doanh thu, hóa đơn, khách hàng: quản trị hệ thống không được vào. */
-const SUPPORT_BLOCKED_PAGES = ['orders', 'order', 'report', 'customers', 'customer', 'pos', 'live', 'bookings', 'log', 'export', 'account', 'stock', 'cashbook', 'shift'];
+const SUPPORT_BLOCKED_PAGES = ['orders', 'order', 'report', 'customers', 'customer', 'pos', 'live', 'bookings', 'log', 'export', 'account', 'stock', 'cashbook', 'shift', 'packages'];
 
 function sid(): int
 {
@@ -327,7 +328,14 @@ function seed_samples(int $shopId, string $industry): int
         }
         q('INSERT INTO products (shop_id, name, category, price, duration_min, is_service, image) VALUES (?,?,?,?,?,?,?)',
             [$shopId, $name, $cat, $price, $dur, $isService, guess_preset($name, $industry)]);
+        $newId = (int)db()->lastInsertId();
         $n++;
+        // Gói nhiều buổi / thẻ có hạn: [số buổi, số ngày, tên dịch vụ được trừ]
+        if (!empty($row[5]) && !empty(INDUSTRIES[$industry]['packages'])) {
+            [$ses, $days, $svc] = $row[5];
+            $svcId = $svc !== '' ? q('SELECT id FROM products WHERE shop_id = ? AND name = ? LIMIT 1', [$shopId, $svc])->fetchColumn() : null;
+            q('UPDATE products SET pkg_sessions = ?, pkg_days = ?, pkg_service_id = ? WHERE id = ?', [$ses, $days, $svcId ?: null, $newId]);
+        }
     }
     return $n;
 }
@@ -583,7 +591,7 @@ const LOG_ACTIONS = [
     'login' => 'Đăng nhập', 'order_new' => 'Tạo hóa đơn', 'order_paid' => 'Thu tiền', 'discount' => 'Giảm giá',
     'item_remove' => 'Bớt / xóa món', 'order_cancel' => 'Hủy hóa đơn', 'price' => 'Đổi giá', 'product' => 'Danh mục',
     'staff' => 'Nhân viên', 'bank' => 'Tài khoản ngân hàng', 'settings' => 'Cài đặt', 'password' => 'Mật khẩu',
-    'export' => 'Xuất dữ liệu', 'support' => 'Quản trị hỗ trợ', 'stock' => 'Kho hàng', 'cash' => 'Thu chi', 'shift' => 'Ca làm việc',
+    'export' => 'Xuất dữ liệu', 'support' => 'Quản trị hỗ trợ', 'stock' => 'Kho hàng', 'cash' => 'Thu chi', 'shift' => 'Ca làm việc', 'package' => 'Gói / thẻ',
 ];
 
 /** Ghi nhật ký hoạt động của tiệm (ai làm gì, lúc nào). Không bao giờ làm hỏng thao tác chính. */

@@ -36,6 +36,13 @@ layout_start($c['name']);
   <label class="wide">Ghi chú<input name="note" value="<?= h($c['note']) ?>"></label>
   <div><button class="btn">Lưu</button></div>
 </form>
+<?php if (feature('packages')): $pk = customer_packages($sid, $id, false); ?>
+<h2><?= h(pkg_word()) ?> (<?= count(array_filter($pk, 'pkg_is_usable')) ?> đang dùng)</h2>
+<?php if ($pk): ?><table class="tbl">
+  <?php foreach ($pk as $k): ?><tr class="<?= pkg_is_usable($k) ? '' : 'off' ?>"><td><?= h($k['name']) ?></td><td><?= $k['status'] === 'cancelled' ? 'Đã hủy' : h(pkg_left($k)) ?></td><td><?= date('d/m/Y', strtotime($k['created_at'])) ?></td></tr><?php endforeach; ?>
+</table><p><a href="<?= url('packages', ['phone' => $c['phone']]) ?>">Trừ buổi / điểm danh →</a></p>
+<?php else: ?><p class="muted">Chưa mua gói nào.</p><?php endif; ?>
+<?php endif; ?>
 <h2>Lịch sử mua (<?= count($orders) ?>)</h2>
 <table class="tbl">
   <?php foreach ($orders as $o): ?>

@@ -73,6 +73,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $cost = (int)preg_replace('/\D/', '', (string)post('cost'));
     $track = $isMaterial || post('track_stock') === '1' ? 1 : 0;
     $minStock = max(0, qty_parse(post('min_stock')));
+    $pkgOn = feature('packages') && !$isMaterial && post('is_pkg') === '1';
+    $pkgSes = $pkgOn ? max(0, min(999, (int)post('pkg_sessions'))) : 0;
+    $pkgDays = $pkgOn ? max(0, min(3650, (int)post('pkg_days'))) : 0;
+    $pkgSvc = $pkgOn && $pkgSes > 0 && (int)post('pkg_service_id') ? (int)post('pkg_service_id') : null;
+    if ($pkgOn && !$pkgSes && !$pkgDays) {
+        flash('Gói cần có số buổi hoặc số ngày hiệu lực.', 'err');
+        redirect(url('products', $id ? ['edit' => $id] : []));
+    }
+    if ($pkgOn) {
+        $isService = 0;
+    }
     if ($barcode && q('SELECT 1 FROM products WHERE shop_id = ? AND barcode = ? AND id <> ?', [$sid, $barcode, $id])->fetch()) {
         flash('Mã vạch ' . $barcode . ' đã gắn cho mục khác.', 'err');
         redirect(url('products', $id ? ['edit' => $id] : []));
@@ -108,8 +119,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($old) {
-        q('UPDATE products SET name=?, price=?, duration_min=?, category=?, is_service=?, image=?, description=?, barcode=?, unit=?, cost=?, track_stock=?, min_stock=?, is_material=? WHERE id=? AND shop_id=?',
-            [$name, $price, $dur, $cat ?: null, $isService, $image, $desc ?: null, $barcode, $unit, $cost, $track, $minStock, $isMaterial, $id, $sid]);
+        q('UPDATE products SET name=?, price=?, duration_min=?, category=?, is_service=?, image=?, description=?, barcode=?, unit=?, cost=?, track_stock=?, min_stock=?, is_material=?, pkg_sessions=?, pkg_days=?, pkg_service_id=? WHERE id=? AND shop_id=?',
+            [$name, $price, $dur, $cat ?: null, $isService, $image, $desc ?: null, $barcode, $unit, $cost, $track, $minStock, $isMaterial, $pkgSes, $pkgDays, $pkgSvc, $id, $sid]);
         if ((int)$old['cost'] !== $cost) {
             log_activity('price', 'Giá vốn "' . $name . '": ' . money($old['cost']) . ' → ' . money($cost));
         }
@@ -118,8 +129,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         flash('Đã cập nhật "' . $name . '".');
     } else {
-        q('INSERT INTO products (shop_id, name, price, duration_min, category, is_service, image, description, barcode, unit, cost, track_stock, min_stock, is_material) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-            [$sid, $name, $price, $dur, $cat ?: null, $isService, $image, $desc ?: null, $barcode, $unit, $cost, $track, $minStock, $isMaterial]);
+        q('INSERT INTO products (shop_id, name, price, duration_min, category, is_service, image, description, barcode, unit, cost, track_stock, min_stock, is_material, pkg_sessions, pkg_days, pkg_service_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            [$sid, $name, $price, $dur, $cat ?: null, $isService, $image, $desc ?: null, $barcode, $unit, $cost, $track, $minStock, $isMaterial, $pkgSes, $pkgDays, $pkgSvc]);
         $newId = (int)db()->lastInsertId();
         $opening = qty_parse(post('opening_stock'));
         if ($track && $opening > 0) {
@@ -186,6 +197,18 @@ layout_start($title);
     </select>
   </label>
   <?php endif; ?>
+  <?php if (feature('packages')): $isPkg = $edit ? is_package($edit) : !empty($_GET['pkg']); ?>
+  <div class="wide sellonly pkgbox">
+    <label class="check"><input type="checkbox" name="is_pkg" value="1" id="ispkg" <?= $isPkg ? 'checked' : '' ?>> Đây là <?= h(mb_strtolower(pkg_word())) ?> (bán 1 lần, khách dùng nhiều buổi hoặc trong một thời hạn)</label>
+    <div class="grid" id="pkgfields"<?= $isPkg ? '' : ' hidden' ?>>
+      <label>Số buổi<input name="pkg_sessions" type="number" min="0" value="<?= (int)($edit['pkg_sessions'] ?? 10) ?>"><small class="muted">0 = không giới hạn (thẻ tháng)</small></label>
+      <label>Hiệu lực (ngày)<input name="pkg_days" type="number" min="0" value="<?= (int)($edit['pkg_days'] ?? 180) ?>"><small class="muted">0 = không hết hạn. 30 = 1 tháng</small></label>
+      <label>Mỗi buổi dùng cho<select name="pkg_service_id"><option value="">Dịch vụ bất kỳ</option>
+        <?php foreach ($rows as $sv) if ($sv['is_service'] && $sv['active'] && !is_package($sv)): ?><option value="<?= $sv['id'] ?>" <?= (int)($edit['pkg_service_id'] ?? 0) === (int)$sv['id'] ? 'selected' : '' ?>><?= h($sv['name']) ?></option><?php endif; ?>
+      </select></label>
+    </div>
+  </div>
+  <?php endif; ?>
   <label class="wide sellonly">Mô tả ngắn (khách thấy khi quét QR, đặt lịch)<input name="description" maxlength="250" value="<?= h($edit['description'] ?? '') ?>" placeholder="<?= h($ind['hint']) ?>"></label>
 
   <div class="wide imgpick">
@@ -246,6 +269,8 @@ layout_start($title);
   var kind = document.getElementById('kind');
   function toggleKind() { document.querySelectorAll('#pform .sellonly').forEach(function (el) { el.hidden = kind.value === 'material'; }); }
   kind.onchange = toggleKind; toggleKind();
+  var ispkg = document.getElementById('ispkg');
+  if (ispkg) ispkg.onchange = function () { document.getElementById('pkgfields').hidden = !ispkg.checked; };
   document.getElementById('scanbc').onclick = function () { qlqScan(function (c) { document.getElementById('barcode').value = c; }); };
   document.getElementById('barcode').addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
 })();
@@ -292,7 +317,7 @@ layout_start($title);
   <?php foreach ($rows as $r): ?>
   <tr class="<?= $r['active'] ? '' : 'off' ?>">
     <td class="imgcell"><?= product_thumb($r) ?></td>
-    <td><?= h($r['name']) ?><?= $isSalon && $r['is_service'] ? ' <span class="tag">đặt lịch</span>' : '' ?><?php if ($r['description']): ?><br><small class="muted"><?= h($r['description']) ?></small><?php endif; ?></td>
+    <td><?= h($r['name']) ?><?= $isSalon && $r['is_service'] ? ' <span class="tag">đặt lịch</span>' : '' ?><?= is_package($r) ? ' <span class="tag pkg">' . h(pkg_desc($r)) . '</span>' : '' ?><?php if ($r['description']): ?><br><small class="muted"><?= h($r['description']) ?></small><?php endif; ?></td>
     <td><?= h($r['category']) ?></td>
     <td class="r"><?= money($r['price']) ?></td>
     <td class="r"><?= stock_cell($r) ?></td>

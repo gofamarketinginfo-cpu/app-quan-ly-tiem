@@ -28,7 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         q("UPDATE orders SET status = 'paid', payment_method = ?, discount = ?, total = subtotal - ?, updated_at = NOW(), paid_at = NOW() WHERE id = ?",
             [$method, $disc, $disc, $id]);
         q('UPDATE order_items SET is_new = 0 WHERE order_id = ?', [$id]);
-        stock_apply_order($id);
+        order_on_paid($id);
         if ($disc !== (int)$o['discount']) {
             log_activity('discount', 'Giảm ' . money($disc) . ' cho ' . $o['code'], $id);
         }
@@ -36,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('Đã thu tiền ' . money((int)$o['subtotal'] - $disc) . '.');
     } elseif ($a === 'cancel' && $isOwner && $o['status'] !== 'cancelled') {
         q("UPDATE orders SET status = 'cancelled', updated_at = NOW() WHERE id = ?", [$id]);
-        stock_apply_order($id, 1);
+        order_on_cancel($id);
         q('UPDATE order_items SET is_new = 0 WHERE order_id = ?', [$id]);
         log_activity('order_cancel', 'Hủy ' . $o['code'] . ($o['status'] === 'paid' ? ' (đã thu ' . money($o['total']) . ')' : ' (chưa thu, ' . money($o['total']) . ')'), $id);
         flash('Đã hủy hóa đơn.');

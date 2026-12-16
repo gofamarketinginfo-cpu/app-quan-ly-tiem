@@ -5,13 +5,25 @@ $sid = sid();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $items = json_decode((string)post('items'), true);
     $lines = [];
+    $pkgUses = [];
+    $hasPkgSale = false;
     $subtotal = 0;
     if (is_array($items)) {
         foreach ($items as $it) {
             $pid = (int)($it['id'] ?? 0);
             $qty = max(1, min(999, (int)($it['qty'] ?? 1)));
-            $p = q('SELECT id, name, price FROM products WHERE id = ? AND shop_id = ? AND is_material = 0', [$pid, $sid])->fetch();
+            if (!empty($it['pkg'])) {
+                // Dùng buổi trong gói khách đã mua: dòng 0 đồng
+                $k = q('SELECT k.*, s.name sname FROM customer_packages k LEFT JOIN products s ON s.id = k.service_id WHERE k.id = ? AND k.shop_id = ?', [(int)$it['pkg'], $sid])->fetch();
+                if ($k) {
+                    $pkgUses[] = [$k, $qty];
+                    $lines[] = [$k['service_id'] ?: null, ($k['sname'] ?: 'Dịch vụ') . ' (trừ ' . $k['name'] . ')', 0, $qty, 0];
+                }
+                continue;
+            }
+            $p = q('SELECT id, name, price, pkg_sessions, pkg_days FROM products WHERE id = ? AND shop_id = ? AND is_material = 0', [$pid, $sid])->fetch();
             if ($p) {
+                $hasPkgSale = $hasPkgSale || is_package($p);
                 $amount = (int)$p['price'] * $qty;
                 $lines[] = [$p['id'], $p['name'], (int)$p['price'], $qty, $amount];
                 $subtotal += $amount;
@@ -44,6 +56,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $customerId = find_or_create_customer($sid, post('customer_name'), $phone);
     }
+    if (($hasPkgSale || $pkgUses) && !$customerId) {
+        flash('Bán gói / trừ buổi cần nhập số điện thoại khách.', 'err');
+        redirect(url('pos'));
+    }
+    foreach ($pkgUses as [$k, $qty]) {
+        $err = (int)$k['customer_id'] !== $customerId ? 'Gói "' . $k['name'] . '" không phải của khách này.'
+            : (!pkg_is_usable($k) ? 'Gói "' . $k['name'] . '" đã hết hạn hoặc hết buổi.'
+            : ((int)$k['sessions_total'] > 0 && (int)$k['sessions_used'] + $qty > (int)$k['sessions_total'] ? 'Gói "' . $k['name'] . '" chỉ còn ' . ((int)$k['sessions_total'] - (int)$k['sessions_used']) . ' buổi.' : null));
+        if ($err) {
+            flash($err, 'err');
+            redirect(url('pos'));
+        }
+    }
 
     $lines5 = array_map(fn($l) => [$l[0], $l[1], $l[2], $l[3], null], $lines);
     $existing = $tableNo !== '' ? open_order_for_table($sid, $tableNo) : null;
@@ -61,7 +86,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($status === 'paid') {
             q("UPDATE orders SET status = 'paid', paid_at = NOW() WHERE id = ?", [$oid]);
             q('UPDATE order_items SET is_new = 0 WHERE order_id = ?', [$oid]);
-            stock_apply_order($oid);
+            order_on_paid($oid);
             $o = q('SELECT total FROM orders WHERE id = ?', [$oid])->fetch();
             log_activity('order_paid', 'Thu ' . money($o['total']) . ' ' . ($method === 'transfer' ? 'chuyển khoản' : 'tiền mặt') . ' cho ' . $code, $oid);
         }
@@ -87,9 +112,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             log_activity('discount', 'Giảm ' . money($discount) . ' cho ' . $code, $oid);
         }
         if ($status === 'paid') {
-            stock_apply_order($oid);
+            order_on_paid($oid);
             log_activity('order_paid', 'Thu ' . money($total) . ' ' . ($method === 'transfer' ? 'chuyển khoản' : 'tiền mặt') . ' cho ' . $code, $oid);
         }
+    }
+    foreach ($pkgUses as [$k, $qty]) {
+        package_use($sid, (int)$k['id'], $qty, $oid, $code);
+        log_activity('package', 'Trừ ' . $qty . ' buổi gói "' . $k['name'] . '" (' . $code . ')', $oid);
     }
     if (!empty($_POST['booking_id'])) {
         q("UPDATE bookings SET status = 'done' WHERE id = ? AND shop_id = ?", [(int)$_POST['booking_id'], $sid]);
@@ -153,6 +182,7 @@ layout_start('Bán hàng');
     <div class="sum big"><span>Tổng cộng</span><b id="total">0 đ</b></div>
     <label>SĐT khách (để tích lũy lịch sử)<input name="customer_phone" inputmode="tel" value="<?= h($prefill['phone'] ?? '') ?>"></label>
     <label>Tên khách<input name="customer_name" value="<?= h($prefill['name'] ?? '') ?>"></label>
+    <?php if (feature('packages')): ?><div id="pkgbox" class="pkgbox" hidden></div><?php endif; ?>
     <label>Thanh toán
       <select name="payment_method"><option value="cash">Tiền mặt</option><option value="transfer">Chuyển khoản (QR)</option></select>
     </label>
@@ -181,17 +211,45 @@ layout_start('Bán hàng');
     var disc = parseInt((document.getElementById('discount').value || '0').replace(/\D/g, ''), 10) || 0;
     document.getElementById('subtotal').textContent = fmt(sub);
     document.getElementById('total').textContent = fmt(Math.max(0, sub - disc));
-    document.getElementById('items').value = JSON.stringify(Object.keys(cart).map(function (id) { return {id: +id, qty: cart[id].qty}; }));
+    document.getElementById('items').value = JSON.stringify(Object.keys(cart).map(function (id) { return cart[id].pkg ? {id: 0, qty: cart[id].qty, pkg: cart[id].pkg} : {id: +id, qty: cart[id].qty}; }));
   }
-  function add(id, name, price) {
-    if (!cart[id]) cart[id] = {name: name, price: price, qty: 0};
+  function add(id, name, price, pkg, max) {
+    if (!cart[id]) cart[id] = {name: name, price: price, qty: 0, pkg: pkg || 0, max: max || 0};
+    if (cart[id].max && cart[id].qty >= cart[id].max) { alert('Gói chỉ còn ' + cart[id].max + ' buổi.'); return; }
     cart[id].qty++; render();
+  }
+  // Gói / thẻ của khách: nhập SĐT là hiện các gói còn dùng được
+  var pkgbox = document.getElementById('pkgbox'), phoneIn = document.querySelector('input[name=customer_phone]'), lastPhone = '';
+  function loadPkgs() {
+    if (!pkgbox) return;
+    var ph = phoneIn.value.replace(/\D/g, '');
+    if (ph === lastPhone) return; lastPhone = ph;
+    Object.keys(cart).forEach(function (k) { if (cart[k].pkg) delete cart[k]; }); render();
+    if (ph.length < 9) { pkgbox.hidden = true; return; }
+    fetch('index.php?p=packages&json=1&phone=' + encodeURIComponent(ph), {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
+      if (d.name && !document.querySelector('input[name=customer_name]').value) document.querySelector('input[name=customer_name]').value = d.name;
+      if (!d.packages || !d.packages.length) { pkgbox.hidden = true; return; }
+      pkgbox.innerHTML = '<b>' + esc(d.word) + ' của khách</b>' + d.packages.map(function (k) {
+        return '<div class="pkgrow"><span>' + esc(k.name) + '<small>' + esc(k.left) + '</small></span>' +
+          (k.sessions_total > 0 ? '<button type="button" class="btn small" data-pkg="' + k.id + '" data-svc="' + esc(k.service || 'Dịch vụ') + '" data-max="' + (k.sessions_total - k.sessions_used) + '">Trừ 1 buổi</button>' : '<span class="tag done">Còn hạn</span>') + '</div>';
+      }).join('');
+      pkgbox.hidden = false;
+    }).catch(function () {});
+  }
+  if (pkgbox) {
+    phoneIn.addEventListener('change', loadPkgs); phoneIn.addEventListener('input', function () { if (phoneIn.value.replace(/\D/g, '').length >= 10) loadPkgs(); });
+    pkgbox.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-pkg]'); if (!b) return;
+      add('p' + b.dataset.pkg, b.dataset.svc + ' (trừ gói)', 0, +b.dataset.pkg, +b.dataset.max);
+    });
+    if (phoneIn.value) loadPkgs();
   }
   document.querySelectorAll('.tile').forEach(function (b) {
     b.addEventListener('click', function () { add(b.dataset.id, b.dataset.name, +b.dataset.price); });
   });
   document.getElementById('cart').addEventListener('click', function (e) {
     var t = e.target; if (!t.dataset.id) return;
+    if (+t.dataset.d > 0 && cart[t.dataset.id].max && cart[t.dataset.id].qty >= cart[t.dataset.id].max) return;
     cart[t.dataset.id].qty += +t.dataset.d;
     if (cart[t.dataset.id].qty <= 0) delete cart[t.dataset.id];
     render();
