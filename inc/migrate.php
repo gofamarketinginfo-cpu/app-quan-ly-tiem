@@ -3,7 +3,7 @@
  * Nâng cấp database. Chạy nhiều lần vẫn an toàn, không xóa dữ liệu.
  * schema.sql = cấu trúc bản 0.1.0; các bước dưới đây nâng lên bản mới nhất.
  */
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
 
 function mig_column_exists(PDO $pdo, string $table, string $col): bool
 {
@@ -264,6 +264,60 @@ function run_migrations(PDO $pdo): array
             KEY idx_shop (shop_id, opened_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
         $done[] = 'Nâng database lên phiên bản 8 (kho hàng, mã vạch, nguyên liệu, sổ thu chi, chốt ca).';
+    }
+
+    if ($ver < 9) {
+        // Gói nhiều buổi / thẻ hội viên có hạn dùng
+        $cols = [
+            'pkg_sessions' => 'ADD pkg_sessions SMALLINT UNSIGNED NOT NULL DEFAULT 0',
+            'pkg_days' => 'ADD pkg_days SMALLINT UNSIGNED NOT NULL DEFAULT 0',
+            'pkg_service_id' => 'ADD pkg_service_id INT UNSIGNED DEFAULT NULL',
+        ];
+        foreach ($cols as $c => $sql) {
+            if (!mig_column_exists($pdo, 'products', $c)) {
+                $pdo->exec('ALTER TABLE products ' . $sql);
+            }
+        }
+        if (!mig_column_exists($pdo, 'orders', 'pkg_issued')) {
+            // 1 = đã tạo gói cho khách từ hóa đơn này
+            $pdo->exec('ALTER TABLE orders ADD pkg_issued TINYINT(1) NOT NULL DEFAULT 0');
+        }
+        // Gói khách đã mua
+        $pdo->exec("CREATE TABLE IF NOT EXISTS customer_packages (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            shop_id INT UNSIGNED NOT NULL,
+            customer_id INT UNSIGNED NOT NULL,
+            product_id INT UNSIGNED DEFAULT NULL,
+            name VARCHAR(150) NOT NULL,
+            service_id INT UNSIGNED DEFAULT NULL,
+            sessions_total SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+            sessions_used SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+            start_date DATE NOT NULL,
+            expires_on DATE DEFAULT NULL,
+            order_id INT UNSIGNED DEFAULT NULL,
+            status ENUM('active','cancelled') NOT NULL DEFAULT 'active',
+            note VARCHAR(255) DEFAULT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_shop (shop_id, status, expires_on),
+            KEY idx_cus (customer_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        // Mỗi lần dùng buổi / điểm danh
+        $pdo->exec("CREATE TABLE IF NOT EXISTS package_uses (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            shop_id INT UNSIGNED NOT NULL,
+            package_id INT UNSIGNED NOT NULL,
+            order_id INT UNSIGNED DEFAULT NULL,
+            qty SMALLINT UNSIGNED NOT NULL DEFAULT 1,
+            user_name VARCHAR(120) NOT NULL DEFAULT '',
+            note VARCHAR(255) DEFAULT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_pkg (package_id),
+            KEY idx_shop (shop_id, created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        // Gói mẫu cho tiệm đã có sẵn tên gói tháng (gym)
+        $pdo->exec("UPDATE products p JOIN shops s ON s.id = p.shop_id SET p.pkg_days = 30 WHERE s.industry = 'gym' AND p.name = 'Gói tập 1 tháng' AND p.pkg_days = 0");
+        $pdo->exec("UPDATE products p JOIN shops s ON s.id = p.shop_id SET p.pkg_days = 90 WHERE s.industry = 'gym' AND p.name = 'Gói tập 3 tháng' AND p.pkg_days = 0");
+        $done[] = 'Nâng database lên phiên bản 9 (gói liệu trình, thẻ hội viên có hạn dùng).';
     }
 
     $pdo->prepare("REPLACE INTO settings (k, v) VALUES ('schema_version', ?)")->execute([(string)SCHEMA_VERSION]);

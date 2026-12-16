@@ -48,6 +48,7 @@ function icon(string $name): string
         'warehouse' => '<path d="M3 21V8l9-5 9 5v13"/><path d="M7 21v-8h10v8"/><path d="M7 17h10"/>',
         'wallet' => '<path d="M20 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h15v13H5a2 2 0 0 1-2-2V5"/><path d="M16 14h.01"/>',
         'cashier' => '<rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V5h10v6"/><path d="M10 8h4M7 16h.01M12 16h.01M17 16h.01"/>',
+        'ticket' => '<path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4z"/><path d="M13 6v12" stroke-dasharray="2 2"/>',
         'more' => '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
     ];
     return '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . ($p[$name] ?? '') . '</svg>';
@@ -147,6 +148,9 @@ function layout_start(string $title, bool $nav = true): void
         $defs['bookings'] = [$ind['booking_word'], 'calendar'];
     }
     $defs['customers'] = [$ind['customer_word'], 'users'];
+    if (!empty($ind['packages'])) {
+        $defs['packages'] = [pkg_word($shop), 'ticket'];
+    }
     $defs['products'] = [$ind['item'] === 'Món' ? 'Thực đơn' : $ind['item'], 'box'];
     $defs['stock'] = ['Kho hàng', 'warehouse'];
     if (can_see_money()) {

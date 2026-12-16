@@ -517,3 +517,21 @@ input.mid{display:inline-block;width:130px;padding:6px 8px;margin:0}
 .scanin p{margin:10px 12px 0;font-size:14px}.scanin .scanmsg{color:#fde68a;min-height:1em}
 .scanin .btn{margin-top:10px}
 @media print{.shiftcard{max-width:none;border:0;box-shadow:none}}
+
+/* ---------- v1.2: Gói liệu trình, thẻ hội viên ---------- */
+.tag.pkg{background:#fdf4ff;color:#a21caf}
+.pkgbox{background:#fdf4ff;border:1px solid #f5d0fe;border-radius:var(--r-sm);padding:10px 12px;margin:0 0 14px}
+.pkgbox>.check{margin:0}
+.pkgbox #pkgfields{margin-top:10px}
+.pkgrow{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px dashed #f5d0fe}
+.pkgrow small{display:block;color:var(--mute);font-size:12px}
+.pkgcard{display:flex;flex-wrap:wrap;gap:10px 16px;justify-content:space-between;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.pkgcard.off{opacity:.55}
+.pkgact{display:flex;gap:8px;align-items:center}
+.meter{height:6px;background:var(--line-2);border-radius:9px;margin-top:6px;width:220px;max-width:100%;overflow:hidden}
+.meter span{display:block;height:100%;background:var(--grad)}
+.mini-menu{position:relative}.mini-menu summary{list-style:none;cursor:pointer;padding:6px 12px;border:1px solid var(--line);border-radius:10px;font-weight:700}
+.mini-menu summary::-webkit-details-marker{display:none}
+.mini-menu form{position:absolute;right:0;top:110%;z-index:5;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;box-shadow:var(--sh-lg);width:260px;display:flex;flex-direction:column;gap:8px}
+.pkguses{margin:-4px 0 6px}
+.checkin{max-width:520px}.checkin label{margin:0}

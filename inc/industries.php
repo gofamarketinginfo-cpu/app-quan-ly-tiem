@@ -12,7 +12,9 @@
  *  customer_word : tên gọi khách (Khách hàng / Bệnh nhân / Hội viên)
  *  booking_word  : tên gọi lịch (Lịch hẹn / Lịch khám / Lịch tập / Lịch sửa xe)
  *  hint          : gợi ý ô "Mô tả ngắn" khi thêm dịch vụ / sản phẩm
- *  samples       : [tên, nhóm, giá, số phút, (1 = dịch vụ đặt lịch được / 0 = hàng bán)]
+ *  samples       : [tên, nhóm, giá, số phút, (1 = dịch vụ đặt lịch được / 0 = hàng bán), [số buổi, số ngày hiệu lực, tên dịch vụ được trừ]]
+ *  packages      : bán gói nhiều buổi / thẻ hội viên có hạn dùng
+ *  pkg_word      : tên gọi gói (Gói liệu trình / Thẻ hội viên...)
  */
 const INDUSTRY_GROUPS = [
     'retail' => ['name' => 'Bán lẻ', 'icon' => '🏪'],
@@ -141,13 +143,15 @@ const INDUSTRIES = [
         'item' => 'Dịch vụ', 'staff_word' => 'Thợ', 'seat' => 'Ghế',
         'customer_word' => 'Khách hàng', 'booking_word' => 'Lịch hẹn',
         'hint' => 'VD: Gồm gội, cắt, sấy tạo kiểu',
-        'categories' => ['Cắt', 'Gội', 'Uốn - Duỗi', 'Nhuộm', 'Phục hồi', 'Cạo - Barber', 'Sản phẩm tóc'],
+        'categories' => ['Cắt', 'Gội', 'Uốn - Duỗi', 'Nhuộm', 'Phục hồi', 'Cạo - Barber', 'Sản phẩm tóc', 'Thẻ - Gói'],
         'samples' => [
             ['Cắt tóc nam', 'Cắt', 80000, 30], ['Cắt tóc nữ', 'Cắt', 150000, 45],
             ['Gội sấy', 'Gội', 50000, 30], ['Uốn tóc', 'Uốn - Duỗi', 500000, 120],
             ['Nhuộm tóc', 'Nhuộm', 400000, 90], ['Hấp phục hồi', 'Phục hồi', 200000, 45],
             ['Cạo mặt, ráy tai', 'Cạo - Barber', 40000, 20], ['Sáp vuốt tóc', 'Sản phẩm tóc', 150000, 0, 0],
+            ['Thẻ gội sấy 10 lần', 'Thẻ - Gói', 400000, 0, 0, [10, 180, 'Gội sấy']],
         ],
+        'packages' => true, 'pkg_word' => 'Thẻ / gói dịch vụ',
     ],
     'nail' => [
         'name' => 'Nail & Mi', 'icon' => '💅', 'group' => 'beauty',
@@ -156,13 +160,15 @@ const INDUSTRIES = [
         'item' => 'Dịch vụ', 'staff_word' => 'Thợ', 'seat' => 'Ghế',
         'customer_word' => 'Khách hàng', 'booking_word' => 'Lịch hẹn',
         'hint' => 'VD: Gồm cắt da, sơn gel, dưỡng móng',
-        'categories' => ['Tay', 'Chân', 'Gel', 'Đắp bột', 'Vẽ - Đính đá', 'Mi', 'Phun xăm'],
+        'categories' => ['Tay', 'Chân', 'Gel', 'Đắp bột', 'Vẽ - Đính đá', 'Mi', 'Phun xăm', 'Thẻ - Gói'],
         'samples' => [
             ['Cắt da, sơn thường tay', 'Tay', 60000, 30], ['Sơn gel tay', 'Gel', 150000, 45],
             ['Sơn gel chân', 'Gel', 150000, 45], ['Đắp bột', 'Đắp bột', 300000, 90],
             ['Vẽ móng (1 ngón)', 'Vẽ - Đính đá', 15000, 10], ['Tháo gel', 'Gel', 30000, 15],
             ['Nối mi classic', 'Mi', 250000, 90], ['Phun môi', 'Phun xăm', 1500000, 120],
+            ['Gói sơn gel tay 5 lần', 'Thẻ - Gói', 650000, 0, 0, [5, 180, 'Sơn gel tay']],
         ],
+        'packages' => true, 'pkg_word' => 'Thẻ / gói dịch vụ',
     ],
     'spa' => [
         'name' => 'Spa & Massage', 'icon' => '🌿', 'group' => 'beauty',
@@ -177,7 +183,10 @@ const INDUSTRIES = [
             ['Massage cổ vai gáy', 'Massage', 150000, 30], ['Gội đầu dưỡng sinh', 'Gội đầu dưỡng sinh', 120000, 45],
             ['Massage đá nóng', 'Massage', 400000, 90], ['Tắm trắng', 'Tắm trắng', 500000, 90],
             ['Xông hơi thảo mộc', 'Liệu trình', 100000, 30],
+            ['Liệu trình chăm sóc da 10 buổi', 'Liệu trình', 2000000, 0, 0, [10, 365, 'Chăm sóc da cơ bản']],
+            ['Thẻ massage body 5 buổi', 'Liệu trình', 1350000, 0, 0, [5, 180, 'Massage body 60 phút']],
         ],
+        'packages' => true, 'pkg_word' => 'Gói liệu trình',
     ],
     'clinic' => [
         'name' => 'Phòng khám', 'icon' => '🩺', 'group' => 'beauty',
@@ -192,7 +201,9 @@ const INDUSTRIES = [
             ['Tái khám', 'Khám bệnh', 100000, 15], ['Xét nghiệm máu', 'Xét nghiệm', 250000, 15],
             ['Siêu âm', 'Chẩn đoán hình ảnh', 200000, 20], ['Lấy cao răng', 'Nha khoa', 300000, 30],
             ['Tiêm, truyền dịch', 'Thủ thuật', 150000, 45], ['Thuốc hạ sốt (vỉ)', 'Thuốc', 20000, 0, 0],
+            ['Gói lấy cao răng 2 lần / năm', 'Nha khoa', 500000, 0, 0, [2, 365, 'Lấy cao răng']],
         ],
+        'packages' => true, 'pkg_word' => 'Gói khám / liệu trình',
     ],
     'gym' => [
         'name' => 'Gym, Yoga & Pilates', 'icon' => '🧘', 'group' => 'beauty',
@@ -203,11 +214,13 @@ const INDUSTRIES = [
         'hint' => 'VD: Tập không giới hạn, có tủ đồ và nước uống',
         'categories' => ['Vé lẻ', 'Gói tháng', 'PT cá nhân', 'Lớp Yoga - Pilates', 'Đồ uống - Phụ kiện'],
         'samples' => [
-            ['Vé tập 1 buổi', 'Vé lẻ', 50000, 0, 0], ['Gói tập 1 tháng', 'Gói tháng', 450000, 0, 0],
-            ['Gói tập 3 tháng', 'Gói tháng', 1200000, 0, 0], ['PT cá nhân 1 buổi', 'PT cá nhân', 300000, 60],
+            ['Vé tập 1 buổi', 'Vé lẻ', 50000, 0, 0], ['Gói tập 1 tháng', 'Gói tháng', 450000, 0, 0, [0, 30, '']],
+            ['Gói tập 3 tháng', 'Gói tháng', 1200000, 0, 0, [0, 90, '']], ['PT cá nhân 1 buổi', 'PT cá nhân', 300000, 60],
+            ['Gói PT 10 buổi', 'PT cá nhân', 2800000, 0, 0, [10, 90, 'PT cá nhân 1 buổi']],
             ['Lớp Yoga 1 buổi', 'Lớp Yoga - Pilates', 120000, 60], ['Lớp Pilates 1 buổi', 'Lớp Yoga - Pilates', 200000, 60],
             ['Nước điện giải', 'Đồ uống - Phụ kiện', 15000, 0, 0], ['Găng tay tập', 'Đồ uống - Phụ kiện', 150000, 0, 0],
         ],
+        'packages' => true, 'pkg_word' => 'Thẻ hội viên',
     ],
 ];
 
