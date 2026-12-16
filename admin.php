@@ -22,16 +22,16 @@ function aurl(string $a, array $params = []): string
 function admin_start(string $title): void
 {
     $a = $_GET['a'] ?? 'home';
-    ?><!DOCTYPE html><html lang="vi"><head><?php head_tags($title . ' · Quản trị ' . brand()); ?><meta name="robots" content="noindex"></head><body class="admin">
-<?php if (admin()): ?>
-<header class="top dark"><a class="brand" href="<?= aurl('home') ?>">Quản trị · <?= h(brand()) ?></a>
-  <span class="who"><?= h(admin()['name']) ?> · <a href="<?= aurl('logout') ?>">Đăng xuất</a></span></header>
-<nav class="menu">
-  <?php foreach (['home' => 'Tổng quan', 'shops' => 'Danh sách tiệm', 'new' => '+ Tạo tiệm', 'settings' => 'Cài đặt hệ thống'] as $k => $l): ?>
-    <a href="<?= aurl($k) ?>" class="<?= $a === $k ? 'on' : '' ?>"><?= h($l) ?></a>
-  <?php endforeach; ?>
-  <a href="index.php" target="_blank">Xem trang chủ ↗</a>
-</nav>
+    ?><!DOCTYPE html><html lang="vi"><head><?php head_tags($title . ' · Quản trị ' . brand()); ?><meta name="robots" content="noindex"></head><body class="admin <?= admin() ? 'app' : 'auth' ?>">
+<?php if (admin()):
+    $items = [];
+    foreach (['home' => ['Tổng quan', 'home'], 'shops' => ['Danh sách tiệm', 'shop'], 'new' => ['Tạo tiệm mới', 'plus'], 'settings' => ['Cài đặt hệ thống', 'settings']] as $k => [$l, $ic]) {
+        $items[$k] = [$l, $ic, aurl($k), $a === $k, false];
+    }
+    $items['site'] = ['Xem trang chủ', 'external', 'index.php', false, false];
+    shell_start('<a class="brand" href="' . aurl('home') . '"><span class="brand-ico">⚙️</span><b>Quản trị</b></a>', brand(), $items, [$items['home'], $items['shops'], $items['new']], admin()['name'], aurl('logout'), $items[$a][0] ?? $title, true);
+else: ?>
+<div class="auth-brand"><a href="index.php"><span class="logo-mark">Q</span><?= h(brand()) ?></a></div>
 <?php endif; ?>
 <main class="wrap">
 <?php foreach (flash() as [$type, $msg]): ?><div class="flash <?= h($type) ?>"><?= h($msg) ?></div><?php endforeach;
@@ -39,7 +39,7 @@ function admin_start(string $title): void
 
 function admin_end(): void
 {
-    echo '</main><footer class="foot">' . h(brand()) . ' v' . APP_VERSION . '</footer></body></html>';
+    echo '</main><footer class="foot">' . h(brand()) . ' v' . APP_VERSION . '</footer>' . (!empty($GLOBALS['qlq_shell']) ? '</div></div>' : '') . '</body></html>';
 }
 
 $a = $_GET['a'] ?? 'home';

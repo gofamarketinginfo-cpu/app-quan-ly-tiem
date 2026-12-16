@@ -30,7 +30,7 @@ layout_start('Đăng nhập', false);
     <?= csrf_field() ?>
     <label>Số điện thoại<input name="phone" inputmode="tel" required value="<?= h(post('phone')) ?>"></label>
     <label>Mật khẩu<input name="password" type="password" required></label>
-    <button class="btn">Đăng nhập</button>
+    <button class="btn full">Đăng nhập</button>
   </form>
   <p>Chưa có tài khoản? <a href="<?= url('register') ?>">Đăng ký quán miễn phí</a></p>
 </div>
