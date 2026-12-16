@@ -48,8 +48,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (post('website') !== '') {
         $error = 'Yêu cầu không hợp lệ.'; // bẫy bot
-    } elseif (count($_SESSION['book_count']) >= 5) {
+    } elseif (count($_SESSION['book_count']) >= 5 || attempts_count('book', $sid . '|' . client_ip(), 60) >= 5) {
         $error = 'Bạn đã đặt quá nhiều lịch. Vui lòng gọi trực tiếp cho quán.';
+    } elseif (valid_phone($phone) && (int)q(
+        "SELECT COUNT(*) FROM bookings b JOIN customers c ON c.id = b.customer_id
+         WHERE b.shop_id = ? AND c.phone = ? AND b.status = 'pending' AND b.start_at >= NOW()", [$sid, $phone])->fetchColumn() >= 3) {
+        $error = 'Số điện thoại này đang có 3 lịch chờ xác nhận. Vui lòng chờ quán xác nhận hoặc gọi trực tiếp cho quán.';
     } elseif (mb_strlen($name) < 2 || !valid_phone($phone)) {
         $error = 'Vui lòng nhập họ tên và số điện thoại hợp lệ.';
     } elseif (!isset($serviceById[$pid]) || !valid_date($date) || !preg_match('/^\d{2}:\d{2}$/', $time)) {
@@ -73,6 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 [$sid, $cid, $staff, $pid, $start, $end, mb_substr(post('note'), 0, 250) ?: null]
             );
             $_SESSION['book_count'][] = time();
+            attempt_add('book', $sid . '|' . client_ip());
             $done = ['service' => $serviceById[$pid]['name'], 'when' => date('H:i d/m/Y', strtotime($start))];
         }
     }

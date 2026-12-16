@@ -5,7 +5,7 @@ date_default_timezone_set('Asia/Ho_Chi_Minh');
 mb_internal_encoding('UTF-8');
 
 define('APP_ROOT', dirname(__DIR__));
-define('APP_VERSION', '0.9.1');
+define('APP_VERSION', '1.0.0');
 // Ảnh tải lên: dung lượng tối đa và cạnh dài nhất sau khi thu nhỏ
 const IMG_MAX_BYTES = 3 * 1024 * 1024;
 const IMG_MAX_SIDE = 800;
@@ -288,7 +288,7 @@ function can_see_money(): bool
 }
 
 /** Trang chứa doanh thu, hóa đơn, khách hàng: quản trị hệ thống không được vào. */
-const SUPPORT_BLOCKED_PAGES = ['orders', 'order', 'report', 'customers', 'customer', 'pos', 'live', 'bookings'];
+const SUPPORT_BLOCKED_PAGES = ['orders', 'order', 'report', 'customers', 'customer', 'pos', 'live', 'bookings', 'log', 'export', 'account'];
 
 function sid(): int
 {
@@ -522,8 +522,105 @@ function menu_url(array $shop, string $table): string
 
 function next_order_code(int $sid): string
 {
-    $n = (int)q('SELECT COUNT(*) FROM orders WHERE shop_id = ?', [$sid])->fetchColumn() + 1;
+    // Bộ đếm riêng của tiệm, tăng nguyên tử: 2 máy tạo đơn cùng lúc vẫn ra 2 mã khác nhau
+    q('UPDATE shops SET order_seq = LAST_INSERT_ID(order_seq + 1) WHERE id = ?', [$sid]);
+    $n = (int)db()->query('SELECT LAST_INSERT_ID()')->fetchColumn();
     return 'HD' . str_pad((string)$n, 5, '0', STR_PAD_LEFT);
+}
+
+// ---------- Bảo mật & nhật ký (v1.0) ----------
+function client_ip(): string
+{
+    return substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
+}
+
+/** Số lần đã thử (kind + khóa) trong N phút gần nhất. */
+function attempts_count(string $kind, string $k, int $minutes): int
+{
+    return (int)q('SELECT COUNT(*) FROM attempts WHERE kind = ? AND k = ? AND created_at >= NOW() - INTERVAL ? MINUTE',
+        [$kind, $k, $minutes])->fetchColumn();
+}
+
+function attempt_add(string $kind, string $k): void
+{
+    q('INSERT INTO attempts (kind, k) VALUES (?, ?)', [$kind, mb_substr($k, 0, 120)]);
+    if (random_int(1, 50) === 1) {
+        q('DELETE FROM attempts WHERE created_at < NOW() - INTERVAL 2 DAY');
+    }
+}
+
+function attempts_clear(string $kind, string $k): void
+{
+    q('DELETE FROM attempts WHERE kind = ? AND k = ?', [$kind, $k]);
+}
+
+/** Số phút còn bị khóa đăng nhập (0 = không khóa). Sai 5 lần / 1 tài khoản hoặc 30 lần / 1 mạng trong 15 phút. */
+function login_locked_minutes(string $kind, string $account): int
+{
+    $byAcc = attempts_count($kind, $account, 15) >= LOGIN_MAX_FAILS;
+    $byIp = attempts_count($kind . '_ip', client_ip(), 15) >= LOGIN_MAX_FAILS_IP;
+    if (!$byAcc && !$byIp) {
+        return 0;
+    }
+    $first = q('SELECT MIN(created_at) FROM (SELECT created_at FROM attempts WHERE kind = ? AND k = ? AND created_at >= NOW() - INTERVAL 15 MINUTE ORDER BY created_at DESC LIMIT ' . ($byAcc ? LOGIN_MAX_FAILS : LOGIN_MAX_FAILS_IP) . ') t',
+        $byAcc ? [$kind, $account] : [$kind . '_ip', client_ip()])->fetchColumn();
+    $left = $first ? (int)ceil((strtotime($first) + 15 * 60 - time()) / 60) : 15;
+    return max(1, min(15, $left));
+}
+
+function login_failed(string $kind, string $account): void
+{
+    attempt_add($kind, $account);
+    attempt_add($kind . '_ip', client_ip());
+}
+
+const PAPER_SIZES = ['a6' => 'A6 (máy in văn phòng, 105 × 148 mm)', '80' => 'Giấy cuộn 80mm (máy in nhiệt K80)', '58' => 'Giấy cuộn 58mm (máy in nhiệt K58)'];
+const LOGIN_MAX_FAILS = 5;
+const LOGIN_MAX_FAILS_IP = 30;
+
+const LOG_ACTIONS = [
+    'login' => 'Đăng nhập', 'order_new' => 'Tạo hóa đơn', 'order_paid' => 'Thu tiền', 'discount' => 'Giảm giá',
+    'item_remove' => 'Bớt / xóa món', 'order_cancel' => 'Hủy hóa đơn', 'price' => 'Đổi giá', 'product' => 'Danh mục',
+    'staff' => 'Nhân viên', 'bank' => 'Tài khoản ngân hàng', 'settings' => 'Cài đặt', 'password' => 'Mật khẩu',
+    'export' => 'Xuất dữ liệu', 'support' => 'Quản trị hỗ trợ',
+];
+
+/** Ghi nhật ký hoạt động của tiệm (ai làm gì, lúc nào). Không bao giờ làm hỏng thao tác chính. */
+function log_activity(string $action, string $detail = '', ?int $orderId = null, ?int $shopId = null, ?array $user = null): void
+{
+    try {
+        $user = $user ?? current_user();
+        $shopId = $shopId ?? ($user ? (int)$user['shop_id'] : 0);
+        if (!$shopId) {
+            return;
+        }
+        $name = $user['name'] ?? '';
+        if (is_support_mode()) {
+            $name = 'Quản trị hệ thống (hỗ trợ)';
+        }
+        q('INSERT INTO activity_log (shop_id, user_id, user_name, action, detail, order_id) VALUES (?,?,?,?,?,?)',
+            [$shopId, is_support_mode() ? null : ($user['id'] ?? null), mb_substr($name, 0, 120), $action, mb_substr($detail, 0, 255) ?: null, $orderId]);
+    } catch (Throwable $e) {
+        error_log('log_activity: ' . $e->getMessage());
+    }
+}
+
+/** Mức giảm giá tối đa (đồng) người đang đăng nhập được phép cho một hóa đơn. */
+function max_discount_for(int $subtotal): int
+{
+    $u = current_user();
+    if (!$u || $u['role'] === 'owner') {
+        return $subtotal;
+    }
+    $pct = (int)(current_shop()['staff_max_discount'] ?? 0);
+    return (int)floor($subtotal * min(100, $pct) / 100);
+}
+
+/** Nhân viên có được bớt / xóa món trong hóa đơn chưa thu tiền không. */
+function can_remove_items(): bool
+{
+    $u = current_user();
+    return $u && ($u['role'] === 'owner' || !empty(current_shop()['staff_can_remove']));
 }
 
 /** Tính lại tạm tính, tổng tiền từ các dòng món. */

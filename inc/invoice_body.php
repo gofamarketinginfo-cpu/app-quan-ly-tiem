@@ -9,8 +9,10 @@ $qrWithAmount = $o['status'] === 'unpaid' || $o['payment_method'] === 'transfer'
 $qr = $o['status'] !== 'cancelled'
     ? vietqr_payload($shopRow, $qrWithAmount ? (int)$o['total'] : 0, $qrWithAmount ? $o['code'] : '') : null;
 ?>
-<style>@page{size:105mm 148mm;margin:5mm}</style>
-<div class="invoice card">
+<?php $paper = in_array($shopRow['paper'] ?? 'a6', ['a6', '80', '58'], true) ? ($shopRow['paper'] ?? 'a6') : 'a6'; ?>
+<?php if ($paper === 'a6'): ?><style>@page{size:105mm 148mm;margin:5mm}</style>
+<?php else: ?><style>@page{margin:0}</style><?php endif; ?>
+<div class="invoice card paper-<?= $paper ?>">
   <div class="c">
     <h2><?= h($shopRow['name']) ?></h2>
     <?php if ($shopRow['address']): ?><div><?= h($shopRow['address']) ?></div><?php endif; ?>
@@ -22,9 +24,9 @@ $qr = $o['status'] !== 'cancelled'
   <?php if (!empty($o['table_no'])): ?><p><?= h(seat_word($shopRow)) ?>: <b><?= h($o['table_no']) ?></b></p><?php endif; ?>
   <?php if ($cust): ?><p>Khách: <b><?= h($cust['name']) ?></b> · <?= h($cust['phone']) ?></p><?php endif; ?>
   <table class="tbl">
-    <tr><th>Tên</th><th class="r">SL</th><th class="r">Đơn giá</th><th class="r">Thành tiền</th></tr>
+    <tr><th>Tên</th><th class="r">SL</th><th class="r col-price">Đơn giá</th><th class="r">Thành tiền</th></tr>
     <?php foreach ($itemsRows as $it): ?>
-      <tr><td><?= h($it['name']) ?></td><td class="r"><?= (int)$it['qty'] ?></td><td class="r"><?= money($it['price']) ?></td><td class="r"><?= money($it['amount']) ?></td></tr>
+      <tr><td><?= h($it['name']) ?></td><td class="r"><?= (int)$it['qty'] ?></td><td class="r col-price"><?= money($it['price']) ?></td><td class="r"><?= money($it['amount']) ?></td></tr>
     <?php endforeach; ?>
     <tr><td colspan="3">Tạm tính</td><td class="r"><?= money($o['subtotal']) ?></td></tr>
     <?php if ($o['discount']): ?><tr><td colspan="3">Giảm giá</td><td class="r">-<?= money($o['discount']) ?></td></tr><?php endif; ?>

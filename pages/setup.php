@@ -11,6 +11,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $open = post('open_time', '08:00');
     $close = post('close_time', '20:00');
     $bin = post('bank_bin');
+    $acc = preg_replace('/\s+/', '', (string)post('bank_account'));
+    $holder = mb_strtoupper(post('bank_holder'));
+    if (is_support_mode()) {
+        // Quản trị hỗ trợ không được nhập / đổi tài khoản nhận tiền của tiệm
+        [$bin, $acc, $holder] = [(string)$shop['bank_bin'], (string)$shop['bank_account'], (string)$shop['bank_holder']];
+    }
     if (mb_strlen($name) < 2) $errors[] = 'Vui lòng nhập tên tiệm.';
     if ($ind['booking'] && (!preg_match('/^\d{2}:\d{2}$/', $open) || !preg_match('/^\d{2}:\d{2}$/', $close) || $open >= $close)) {
         $errors[] = 'Giờ mở cửa phải trước giờ đóng cửa.';
@@ -23,8 +29,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $name, normalize_phone(post('phone')) ?: null, post('address') ?: null,
                 ($ind['booking'] ? $open : '08:00') . ':00', ($ind['booking'] ? $close : '22:00') . ':00',
                 uses_seats($shop) ? max(0, min(200, (int)post('table_count'))) : 0,
-                $bin ?: null, preg_replace('/\s+/', '', (string)post('bank_account')) ?: null,
-                mb_strtoupper(post('bank_holder')) ?: null, $shop['id'],
+                $bin ?: null, $acc ?: null, $holder ?: null, $shop['id'],
             ]
         );
         $n = post('samples') === '1' ? seed_samples((int)$shop['id'], $shop['industry']) : 0;
@@ -52,11 +57,15 @@ layout_start('Setup tiệm', false);
     <?php if (uses_seats($shop)): ?>
       <label>Số <?= h(mb_strtolower(seat_word($shop))) ?> trong tiệm (mỗi <?= h(mb_strtolower(seat_word($shop))) ?> có mã QR riêng để khách tự <?= $ind['group'] === 'food' ? 'gọi món' : 'chọn dịch vụ' ?>)<input type="number" name="table_count" min="0" max="200" value="<?= (int)(post('table_count') ?: $shop['table_count']) ?>"></label>
     <?php endif; ?>
+    <?php if (is_support_mode()): ?>
+    <p class="muted small">🔒 Tài khoản nhận chuyển khoản: chỉ chủ tiệm tự nhập (quản trị hỗ trợ không được nhập).</p>
+    <?php else: ?>
     <div class="label">Tài khoản nhận chuyển khoản (để hóa đơn có mã QR, có thể bỏ qua)</div>
     <label>Ngân hàng<select name="bank_bin"><option value="">-- Chọn --</option>
       <?php foreach (BANKS as $bin => $bn): ?><option value="<?= $bin ?>"><?= h($bn) ?></option><?php endforeach; ?></select></label>
     <label>Số tài khoản<input name="bank_account" inputmode="numeric"></label>
     <label>Tên chủ tài khoản<input name="bank_holder" placeholder="NGUYEN VAN A"></label>
+    <?php endif; ?>
     <?php if ($ind['samples']): ?>
       <label class="check"><input type="checkbox" name="samples" value="1" checked> Thêm sẵn <?= count($ind['samples']) ?> <?= mb_strtolower($ind['item']) ?> mẫu của ngành <?= h($ind['name']) ?> (sửa giá sau)</label>
     <?php endif; ?>

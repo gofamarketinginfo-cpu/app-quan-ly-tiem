@@ -61,14 +61,21 @@ if ($a === 'logout') {
 if (!admin()) {
     $err = '';
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        $ad = q('SELECT * FROM admins WHERE username = ?', [post('username')])->fetch();
-        if ($ad && password_verify((string)($_POST['password'] ?? ''), $ad['password_hash'])) {
-            session_regenerate_id(true);
-            $_SESSION['admin_id'] = (int)$ad['id'];
-            redirect(aurl('home'));
+        $uname = strtolower(post('username'));
+        if ($wait = login_locked_minutes('admin', $uname)) {
+            $err = 'Sai mật khẩu quá nhiều lần. Vui lòng thử lại sau ' . $wait . ' phút.';
+        } else {
+            $ad = q('SELECT * FROM admins WHERE username = ?', [$uname])->fetch();
+            if ($ad && password_verify((string)($_POST['password'] ?? ''), $ad['password_hash'])) {
+                attempts_clear('admin', $uname);
+                session_regenerate_id(true);
+                $_SESSION['admin_id'] = (int)$ad['id'];
+                redirect(aurl('home'));
+            }
+            login_failed('admin', $uname);
+            $err = 'Sai tên đăng nhập hoặc mật khẩu.';
+            usleep(500000);
         }
-        $err = 'Sai tên đăng nhập hoặc mật khẩu.';
-        usleep(500000);
     }
     admin_start('Đăng nhập quản trị'); ?>
     <div class="narrow"><h1>Đăng nhập quản trị</h1>
@@ -90,6 +97,8 @@ function delete_shop_data(int $id): void
     foreach (['bookings', 'orders', 'customers', 'products', 'users'] as $t) {
         q("DELETE FROM $t WHERE shop_id = ?", [$id]);
     }
+    q('DELETE FROM activity_log WHERE shop_id = ?', [$id]);
+    q('DELETE FROM password_requests WHERE shop_id = ?', [$id]);
     q('DELETE FROM shops WHERE id = ?', [$id]);
     db()->commit();
     // Ảnh của tiệm: DATA_DIR/uploads/<id>/ (và thư mục cũ trong code, nếu còn)
@@ -159,9 +168,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('Mật khẩu cần ít nhất 6 ký tự.', 'err');
         } else {
             q('UPDATE users SET password_hash = ? WHERE id = ? AND shop_id = ?', [password_hash($pass, PASSWORD_DEFAULT), $uid, $id]);
-            flash('Đã đặt lại mật khẩu.');
+            q("UPDATE password_requests SET status = 'done', handled_at = NOW() WHERE user_id = ? AND status = 'pending'", [$uid]);
+            $who = q('SELECT * FROM users WHERE id = ? AND shop_id = ?', [$uid, $id])->fetch();
+            if ($who) {
+                log_activity('password', 'Quản trị hệ thống đặt lại mật khẩu cho ' . $who['name'], null, $id, ['id' => null, 'name' => 'Quản trị hệ thống']);
+                attempts_clear('login', $who['phone']);
+            }
+            flash('Đã đặt lại mật khẩu. Hãy gửi mật khẩu mới cho chủ tiệm qua Zalo và nhắc họ đổi lại trong mục "Tài khoản của tôi".');
         }
         redirect(aurl('shop', ['id' => $id]));
+    }
+    if ($act === 'dismiss_request') {
+        q("UPDATE password_requests SET status = 'dismissed', handled_at = NOW() WHERE id = ?", [(int)post('request_id')]);
+        flash('Đã bỏ qua yêu cầu.');
+        redirect(aurl('home'));
     }
     if ($act === 'samples' && $id) {
         $s = q('SELECT industry FROM shops WHERE id = ?', [$id])->fetch();
@@ -176,6 +196,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['uid'] = (int)$owner;
             $_SESSION['impersonated_by'] = (int)admin()['id'];
             $_SESSION['impersonate_shop'] = $id;
+            log_activity('support', 'Quản trị hệ thống (' . admin()['name'] . ') vào hỗ trợ cài đặt', null, $id, ['id' => null, 'name' => 'Quản trị hệ thống']);
             redirect(url('dashboard'));
         }
         flash('Tiệm không có chủ tiệm.', 'err');
@@ -259,8 +280,25 @@ if ($a === 'home') {
     $byInd = q('SELECT industry, COUNT(*) n FROM shops GROUP BY industry ORDER BY n DESC')->fetchAll();
     $expiring = q("SELECT id, name, plan, plan_expires FROM shops WHERE plan <> 'free' AND plan_expires BETWEEN CURDATE() AND CURDATE() + INTERVAL 7 DAY ORDER BY plan_expires")->fetchAll();
     $recent = q('SELECT s.*, u.name owner FROM shops s LEFT JOIN users u ON u.shop_id = s.id AND u.role = \'owner\' ORDER BY s.id DESC LIMIT 10')->fetchAll();
+    $resets = q("SELECT r.id, r.created_at, r.shop_id, s.name shop, u.name, u.phone FROM password_requests r
+        JOIN shops s ON s.id = r.shop_id JOIN users u ON u.id = r.user_id WHERE r.status = 'pending' ORDER BY r.id DESC LIMIT 50")->fetchAll();
     admin_start('Tổng quan'); ?>
     <h1>Tổng quan hệ thống</h1>
+    <?php if ($resets): ?>
+    <div class="card reset-box">
+      <h3 style="margin-top:0">🔑 Chủ tiệm cần lấy lại mật khẩu (<?= count($resets) ?>)</h3>
+      <p class="muted small">Gọi hoặc nhắn Zalo đúng số điện thoại đăng ký để xác minh là chủ tiệm, rồi bấm "Đặt mật khẩu mới" và gửi mật khẩu cho họ.</p>
+      <table class="tbl">
+        <?php foreach ($resets as $r): ?>
+        <tr><td><b><?= h($r['name']) ?></b><br><span class="muted"><?= h($r['shop']) ?></span></td>
+          <td><?= h($r['phone']) ?><br><a target="_blank" href="<?= h(zalo_link($r['phone'])) ?>">Nhắn Zalo</a></td>
+          <td class="muted"><?= date('H:i d/m', strtotime($r['created_at'])) ?></td>
+          <td class="r"><a class="btn small" href="<?= aurl('shop', ['id' => $r['shop_id']]) ?>#tai-khoan">Đặt mật khẩu mới</a>
+            <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="request_id" value="<?= $r['id'] ?>"><button class="link" name="action" value="dismiss_request">Bỏ qua</button></form></td></tr>
+        <?php endforeach; ?>
+      </table>
+    </div>
+    <?php endif; ?>
     <div class="stats">
       <div class="stat"><span>Tổng số tiệm</span><b><?= $total ?></b></div>
       <div class="stat"><span>Đăng ký 7 ngày qua</span><b><?= $week ?></b></div>
@@ -370,7 +408,7 @@ if ($a === 'shop') {
       <label class="wide">Ghi chú nội bộ<input name="admin_note" value="<?= h($shop['admin_note']) ?>" placeholder="VD: đã thu tiền gói 3 tháng qua chuyển khoản"></label>
       <div class="wide"><button class="btn">Lưu thay đổi</button> <span class="muted">Đăng ký ngày <?= date('d/m/Y', strtotime($shop['created_at'])) ?></span></div>
     </form>
-    <h2>Tài khoản trong tiệm</h2>
+    <h2 id="tai-khoan">Tài khoản trong tiệm</h2>
     <table class="tbl"><tr><th>Tên</th><th>SĐT đăng nhập</th><th>Vai trò</th><th>Đặt lại mật khẩu</th></tr>
       <?php foreach ($users as $u): ?>
       <tr class="<?= $u['active'] ? '' : 'off' ?>"><td><?= h($u['name']) ?></td><td><?= h($u['phone']) ?></td><td><?= $u['role'] === 'owner' ? 'Chủ tiệm' : 'Nhân viên' ?></td>

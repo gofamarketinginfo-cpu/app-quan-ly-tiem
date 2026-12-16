@@ -8,16 +8,16 @@ $sid = sid();
 $days = limit_of('report_days');
 $days = min($days, 90);
 $rows = q(
-    "SELECT DATE(created_at) d, COUNT(*) n, SUM(total) s,
+    "SELECT DATE(paid_at) d, COUNT(*) n, SUM(total) s,
             SUM(CASE WHEN payment_method='cash' THEN total ELSE 0 END) cash,
             SUM(CASE WHEN payment_method='transfer' THEN total ELSE 0 END) transfer
-     FROM orders WHERE shop_id = ? AND status = 'paid' AND created_at >= CURDATE() - INTERVAL ? DAY
-     GROUP BY DATE(created_at) ORDER BY d DESC",
+     FROM orders WHERE shop_id = ? AND status = 'paid' AND paid_at >= CURDATE() - INTERVAL ? DAY
+     GROUP BY DATE(paid_at) ORDER BY d DESC",
     [$sid, $days - 1]
 )->fetchAll();
 $top = q(
     "SELECT oi.name, SUM(oi.qty) qty, SUM(oi.amount) amount FROM order_items oi JOIN orders o ON o.id = oi.order_id
-     WHERE o.shop_id = ? AND o.status = 'paid' AND o.created_at >= CURDATE() - INTERVAL ? DAY
+     WHERE o.shop_id = ? AND o.status = 'paid' AND o.paid_at >= CURDATE() - INTERVAL ? DAY
      GROUP BY oi.name ORDER BY amount DESC LIMIT 10",
     [$sid, $days - 1]
 )->fetchAll();

@@ -42,6 +42,9 @@ function icon(string $name): string
         'external' => '<path d="M15 3h6v6M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
         'logout' => '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/>',
         'menu' => '<path d="M4 6h16M4 12h16M4 18h16"/>',
+        'log' => '<path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/>',
+        'download' => '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/>',
+        'key' => '<circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 9.2-9.2M17 6l3 3M15 8l2 2"/>',
         'more' => '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
     ];
     return '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . ($p[$name] ?? '') . '</svg>';
@@ -141,7 +144,14 @@ function layout_start(string $title, bool $nav = true): void
             $defs['qr'] = ['Mã QR', 'qr'];
         }
         $defs['staff'] = [$ind['staff_word'] === 'Nhân viên' ? 'Nhân viên' : $ind['staff_word'] . ' / Nhân viên', 'staff'];
+        if (!is_support_mode()) {
+            $defs['log'] = ['Nhật ký hoạt động', 'log'];
+            $defs['export'] = ['Xuất Excel', 'download'];
+        }
         $defs['settings'] = ['Cài đặt', 'settings'];
+    }
+    if (!is_support_mode()) {
+        $defs['account'] = ['Tài khoản của tôi', 'key'];
     }
     $items = [];
     foreach ($defs as $k => [$label, $ico]) {
