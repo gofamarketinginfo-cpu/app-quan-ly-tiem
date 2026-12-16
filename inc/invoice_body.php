@@ -9,6 +9,7 @@ $qrWithAmount = $o['status'] === 'unpaid' || $o['payment_method'] === 'transfer'
 $qr = $o['status'] !== 'cancelled'
     ? vietqr_payload($shopRow, $qrWithAmount ? (int)$o['total'] : 0, $qrWithAmount ? $o['code'] : '') : null;
 ?>
+<style>@page{size:105mm 148mm;margin:5mm}</style>
 <div class="invoice card">
   <div class="c">
     <h2><?= h($shopRow['name']) ?></h2>
