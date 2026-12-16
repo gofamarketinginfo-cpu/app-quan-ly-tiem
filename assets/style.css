@@ -469,3 +469,16 @@ form.qty{display:inline-flex;align-items:center}
 .export-list label small{display:block;color:var(--mute);font-weight:400}
 .inline-l{display:flex;align-items:center;gap:6px;margin:0;font-weight:500}
 .export-list label input{width:auto;flex:none;margin:3px 0 0;padding:0;min-height:0}
+/* v1.0.1: menu tài khoản khi bấm vào tên / ảnh đại diện góc phải */
+.who-wrap{position:relative;margin-left:auto}
+button.who{border:0;background:none;cursor:pointer;padding:4px 6px 4px 10px;border-radius:999px;font:inherit;color:var(--ink-2);width:auto;min-height:0;box-shadow:none}
+button.who:hover,button.who[aria-expanded="true"]{background:#eef2ff}
+.who-caret{font-size:11px;color:var(--mute)}
+.user-menu{position:absolute;right:0;top:calc(100% + 8px);min-width:250px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(17,24,39,.14);padding:6px;z-index:60}
+.user-menu[hidden]{display:none}
+.um-head{display:flex;gap:10px;align-items:center;padding:10px 10px 12px;border-bottom:1px solid var(--line);margin-bottom:4px}
+.um-head b{display:block;color:var(--ink)}.um-head small{display:block;color:var(--mute);font-size:12px}
+.user-menu a{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;color:var(--ink);text-decoration:none;font-weight:500}
+.user-menu a:hover,.user-menu a.on{background:#eef2ff;color:#4338ca}
+.user-menu a .ico{width:19px;height:19px}
+.user-menu .um-out{border-top:1px solid var(--line);margin-top:4px;border-radius:0 0 10px 10px;color:#b91c1c}

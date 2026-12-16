@@ -62,7 +62,7 @@ function initials(string $name): string
  * Khung giao diện chung (menu bên trái trên máy tính, thanh dưới trên điện thoại).
  * $items: key => [label, icon, href, active(bool), badge(bool)]
  */
-function shell_start(string $brandHtml, string $brandSub, array $items, array $bottom, string $userName, string $logoutHref, string $pageTitle, bool $dark = false): void
+function shell_start(string $brandHtml, string $brandSub, array $items, array $bottom, string $userName, string $logoutHref, string $pageTitle, bool $dark = false, array $userMenu = [], string $userSub = ''): void
 {
     $GLOBALS['qlq_shell'] = true;
     ?>
@@ -85,7 +85,16 @@ function shell_start(string $brandHtml, string $brandSub, array $items, array $b
     <header class="top">
       <button type="button" class="hamb" id="hamb" aria-label="Mở menu"><?= icon('menu') ?></button>
       <span class="top-title"><?= h($pageTitle) ?></span>
-      <span class="who"><span class="who-name"><?= h($userName) ?></span><span class="avatar sm"><?= h(initials($userName)) ?></span></span>
+      <div class="who-wrap">
+        <button type="button" class="who" id="who" aria-haspopup="true" aria-expanded="false" title="Tài khoản, cài đặt"><span class="who-name"><?= h($userName) ?></span><span class="avatar sm"><?= h(initials($userName)) ?></span><span class="who-caret" aria-hidden="true">▾</span></button>
+        <div class="user-menu" id="user-menu" hidden>
+          <div class="um-head"><span class="avatar"><?= h(initials($userName)) ?></span><span><b><?= h($userName) ?></b><?php if ($userSub !== ''): ?><small><?= h($userSub) ?></small><?php endif; ?></span></div>
+          <?php foreach ($userMenu as [$label, $ico, $href, $on]): ?>
+            <a href="<?= h($href) ?>" class="<?= $on ? 'on' : '' ?>"><?= icon($ico) ?><span><?= h($label) ?></span></a>
+          <?php endforeach; ?>
+          <a href="<?= h($logoutHref) ?>" class="um-out"><?= icon('logout') ?><span>Đăng xuất</span></a>
+        </div>
+      </div>
     </header>
     <?php if ($bottom): ?>
     <nav class="bnav">
@@ -100,6 +109,10 @@ function shell_start(string $brandHtml, string $brandSub, array $items, array $b
       var b = document.body;
       document.getElementById('hamb').onclick = function () { b.classList.add('side-open'); };
       document.getElementById('scrim').onclick = function () { b.classList.remove('side-open'); };
+      var who = document.getElementById('who'), um = document.getElementById('user-menu');
+      who.onclick = function (e) { e.stopPropagation(); um.hidden = !um.hidden; who.setAttribute('aria-expanded', !um.hidden); };
+      document.addEventListener('click', function (e) { if (!um.hidden && !um.contains(e.target)) { um.hidden = true; who.setAttribute('aria-expanded', 'false'); } });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') um.hidden = true; });
     })();
     </script>
 <?php
@@ -145,19 +158,29 @@ function layout_start(string $title, bool $nav = true): void
         }
         $defs['staff'] = [$ind['staff_word'] === 'Nhân viên' ? 'Nhân viên' : $ind['staff_word'] . ' / Nhân viên', 'staff'];
         if (!is_support_mode()) {
-            $defs['log'] = ['Nhật ký hoạt động', 'log'];
             $defs['export'] = ['Xuất Excel', 'download'];
         }
-        $defs['settings'] = ['Cài đặt', 'settings'];
+    }
+    // Menu khi bấm vào tên / ảnh đại diện góc phải (cho gọn thanh bên trái)
+    $menuDefs = [];
+    if ($u['role'] === 'owner' && !is_support_mode()) {
+        $menuDefs['log'] = ['Nhật ký hoạt động', 'log'];
+    }
+    if ($u['role'] === 'owner') {
+        $menuDefs['settings'] = ['Cài đặt tiệm', 'settings'];
     }
     if (!is_support_mode()) {
-        $defs['account'] = ['Tài khoản của tôi', 'key'];
+        $menuDefs['account'] = ['Tài khoản của tôi', 'key'];
     }
     $items = [];
     foreach ($defs as $k => [$label, $ico]) {
         $items[$k] = [$label, $ico, url($k), $active === $k, $k === 'live'];
     }
-    $bottomKeys = is_support_mode() ? ['dashboard', 'products', 'staff', 'settings']
+    $userMenu = [];
+    foreach ($menuDefs as $k => [$label, $ico]) {
+        $userMenu[$k] = [$label, $ico, url($k), $active === $k];
+    }
+    $bottomKeys = is_support_mode() ? ['dashboard', 'products', 'staff', 'qr']
         : ['dashboard', 'pos', !empty($ind['qr']) ? 'live' : 'orders', $ind['booking'] ? 'bookings' : (can_see_money() ? 'report' : 'customers')];
     $bottom = [];
     foreach (array_unique($bottomKeys) as $k) {
@@ -167,7 +190,8 @@ function layout_start(string $title, bool $nav = true): void
     }
     $sub = $ind['name'] . ' · Gói ' . PLAN_NAMES[effective_plan($shop)];
     shell_start('<a class="brand" href="' . url('dashboard') . '"><span class="brand-ico">' . $ind['icon'] . '</span><b>' . h($shop['name']) . '</b></a>',
-        $sub, $items, $bottom, $u['name'], url('logout'), $items[$active][0] ?? $title);
+        $sub, $items, $bottom, $u['name'], url('logout'), $items[$active][0] ?? $userMenu[$active][0] ?? $title, false,
+        $userMenu, (is_support_mode() ? 'Quản trị hỗ trợ' : ($u['role'] === 'owner' ? 'Chủ tiệm' : 'Nhân viên')) . ' · ' . $shop['name']);
     if (!empty($ind['qr']) && !is_support_mode()): ?>
 <script>
 (function () {
