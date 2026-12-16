@@ -7,7 +7,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!valid_phone($phone) || $name === '') {
         flash('Nhập tên và số điện thoại hợp lệ.', 'err');
     } elseif (q('SELECT 1 FROM customers WHERE shop_id = ? AND phone = ?', [$sid, $phone])->fetch()) {
-        flash('Khách này đã có trong danh sách.', 'err');
+        flash(industry()['customer_word'] . ' này đã có trong danh sách.', 'err');
     } else {
         $bd = post('birthday');
         q('INSERT INTO customers (shop_id, name, phone, birthday, note) VALUES (?,?,?,?,?)',
@@ -30,10 +30,11 @@ $rows = q(
      WHERE c.shop_id = ? $where GROUP BY c.id ORDER BY last_visit DESC, c.id DESC LIMIT 200",
     $params
 )->fetchAll();
-layout_start('Khách hàng');
+$cw = industry()['customer_word'];
+layout_start($cw);
 ?>
-<h1>Khách hàng</h1>
-<details class="card"><summary>+ Thêm khách hàng</summary>
+<h1><?= h($cw) ?></h1>
+<details class="card"><summary>+ Thêm <?= h(mb_strtolower($cw)) ?></summary>
 <form method="post" class="grid">
   <?= csrf_field() ?>
   <label>Tên<input name="name" required></label>

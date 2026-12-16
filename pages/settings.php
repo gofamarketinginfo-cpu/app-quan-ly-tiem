@@ -41,7 +41,7 @@ layout_start('Cài đặt');
   <label>Số điện thoại quán<input name="phone" value="<?= h($shop['phone']) ?>"></label>
   <label class="wide">Địa chỉ<input name="address" value="<?= h($shop['address']) ?>"></label>
   <label>Ngành nghề
-    <select name="industry"><?php foreach (INDUSTRIES as $k => $it): ?><option value="<?= $k ?>" <?= $shop['industry'] === $k ? 'selected' : '' ?>><?= $it['icon'] ?> <?= h($it['name']) ?></option><?php endforeach; ?></select>
+    <select name="industry"><?= industry_options($shop['industry']) ?></select>
   </label>
   <?php if (uses_seats($shop)): ?>
   <label>Số <?= h(mb_strtolower(seat_word($shop))) ?> (để in mã QR)<input type="number" name="table_count" min="0" max="200" value="<?= (int)$shop['table_count'] ?>"></label>

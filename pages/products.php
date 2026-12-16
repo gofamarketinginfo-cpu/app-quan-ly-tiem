@@ -99,7 +99,7 @@ $ind = industry();
 $isSalon = $ind['booking'];
 $sample = $ind['samples'][0] ?? ['Áo thun', '', 100000, 0];
 $title = $ind['item'] === 'Món' ? 'Thực đơn' : $ind['item'];
-$myGroups = INDUSTRY_PRESET_GROUPS[$shop['industry']] ?? array_keys(PRESET_GROUPS);
+$myGroups = INDUSTRY_PRESET_GROUPS[industry_key($shop['industry'])] ?? array_keys(PRESET_GROUPS);
 $curImg = product_img($edit['image'] ?? null);
 $curPreset = str_starts_with((string)($edit['image'] ?? ''), 'preset:') ? substr($edit['image'], 7) : '';
 
@@ -116,7 +116,7 @@ layout_start($title);
   <label>Nhóm<input name="category" value="<?= h($edit['category'] ?? '') ?>" list="cats" placeholder="VD: <?= h($ind['categories'][0]) ?>"></label>
   <datalist id="cats"><?php foreach ($ind['categories'] as $c): ?><option value="<?= h($c) ?>"><?php endforeach; ?></datalist>
   <?php if ($isSalon): ?>
-  <label>Thời gian làm (phút)<input name="duration_min" type="number" min="0" value="<?= h($edit['duration_min'] ?? 30) ?>"></label>
+  <label>Thời gian (phút)<input name="duration_min" type="number" min="0" value="<?= h($edit['duration_min'] ?? 30) ?>"></label>
   <label>Loại
     <select name="is_service">
       <option value="1" <?= ($edit['is_service'] ?? 1) ? 'selected' : '' ?>>Dịch vụ (cho phép đặt lịch)</option>
@@ -124,7 +124,7 @@ layout_start($title);
     </select>
   </label>
   <?php endif; ?>
-  <label class="wide">Mô tả ngắn (khách thấy khi quét QR, đặt lịch)<input name="description" maxlength="250" value="<?= h($edit['description'] ?? '') ?>" placeholder="<?= $ind['group'] === 'food' ? 'VD: Nước dùng hầm xương 12 tiếng, bánh phở tươi' : 'VD: Gồm cắt da, sơn gel, dưỡng móng' ?>"></label>
+  <label class="wide">Mô tả ngắn (khách thấy khi quét QR, đặt lịch)<input name="description" maxlength="250" value="<?= h($edit['description'] ?? '') ?>" placeholder="<?= h($ind['hint']) ?>"></label>
 
   <div class="wide imgpick">
     <div class="label">Ảnh minh họa</div>

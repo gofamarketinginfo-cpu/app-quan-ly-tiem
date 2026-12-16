@@ -5,7 +5,7 @@ date_default_timezone_set('Asia/Ho_Chi_Minh');
 mb_internal_encoding('UTF-8');
 
 define('APP_ROOT', dirname(__DIR__));
-define('APP_VERSION', '0.6.0');
+define('APP_VERSION', '0.7.0');
 // Ảnh tải lên: dung lượng tối đa và cạnh dài nhất sau khi thu nhỏ
 const IMG_MAX_BYTES = 3 * 1024 * 1024;
 const IMG_MAX_SIDE = 800;
@@ -286,7 +286,7 @@ function upgrade_note(string $what): string
 
 function industry_type(string $industry): string
 {
-    $g = INDUSTRIES[$industry]['group'] ?? 'beauty';
+    $g = INDUSTRIES[industry_key($industry)]['group'];
     return ['beauty' => 'salon', 'food' => 'restaurant', 'retail' => 'shop'][$g];
 }
 
@@ -294,8 +294,11 @@ function industry_type(string $industry): string
 function seed_samples(int $shopId, string $industry): int
 {
     $n = 0;
-    $isService = !empty(INDUSTRIES[$industry]['booking']) ? 1 : 0;
-    foreach (INDUSTRIES[$industry]['samples'] ?? [] as [$name, $cat, $price, $dur]) {
+    $industry = industry_key($industry);
+    $booking = !empty(INDUSTRIES[$industry]['booking']);
+    foreach (INDUSTRIES[$industry]['samples'] as $row) {
+        [$name, $cat, $price, $dur] = $row;
+        $isService = $booking && ($row[4] ?? 1) ? 1 : 0;
         if (q('SELECT 1 FROM products WHERE shop_id = ? AND name = ?', [$shopId, $name])->fetch()) {
             continue;
         }
@@ -541,7 +544,7 @@ function guess_preset(string $name, string $industry): ?string
     $n = mb_strtolower($name);
     $keys = PRESET_KEYWORDS;
     uksort($keys, fn($a, $b) => mb_strlen($b) <=> mb_strlen($a));
-    $groups = INDUSTRY_PRESET_GROUPS[$industry] ?? [];
+    $groups = INDUSTRY_PRESET_GROUPS[industry_key($industry)] ?? [];
     $fallback = null;
     foreach ($keys as $kw => $preset) {
         if (preg_match('/(^|[^\p{L}])' . preg_quote($kw, '/') . '($|[^\p{L}])/u', $n)) {

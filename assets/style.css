@@ -205,6 +205,22 @@ label.check input{width:18px;height:18px;margin:0}
 .ind input:checked+span,.ind:hover span{border-color:var(--pri);background:var(--pri-50);box-shadow:0 6px 18px rgba(79,70,229,.15)}
 .ind input:checked+span i,.ind:hover span i{background:#fff}
 .wide-ok{max-width:640px}
+.ind small{display:block;font-weight:500;font-size:11.5px;line-height:1.35;color:var(--mute)}
+.indgroup-label{font-weight:700;font-size:13px;color:var(--ink-2);margin:6px 0 8px}
+/* Trang chủ: ngành gom theo nhóm */
+.indgroups{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;align-items:start}
+.indgroup{background:#fff;border:1px solid var(--line);border-radius:18px;padding:20px 18px 10px;box-shadow:var(--sh)}
+.indgroup-head{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.indgroup-head i{font-style:normal;font-size:24px;width:46px;height:46px;display:flex;align-items:center;justify-content:center;border-radius:14px;background:var(--pri-50)}
+.indgroup:nth-child(2) .indgroup-head i{background:#fff7ed}.indgroup:nth-child(3) .indgroup-head i{background:#fdf2f8}
+.indgroup-head h3{margin:0;font-size:19px;font-weight:800;letter-spacing:-.01em}
+.indrow{display:flex;align-items:center;gap:12px;padding:12px 6px;border-top:1px solid var(--line-2);color:var(--ink);border-radius:10px;transition:background .15s}
+.indrow:first-of-type{border-top:0}
+.indrow:hover{background:var(--pri-50);color:var(--ink)}
+.indrow i{font-style:normal;font-size:22px;width:36px;text-align:center;flex:none}
+.indrow span{flex:1;min-width:0}.indrow b{display:block;font-size:15px}
+.indrow small{display:block;color:var(--mute);font-size:12.5px;line-height:1.4}
+.indrow em{font-style:normal;color:var(--pri);font-weight:700;opacity:.5}.indrow:hover em{opacity:1}
 
 /* ---------- Trang đăng nhập / đăng ký ---------- */
 body.auth{min-height:100vh;background:radial-gradient(1200px 500px at 100% -10%,#e0e7ff 0,transparent 60%),radial-gradient(900px 500px at -10% 110%,#fae8ff 0,transparent 60%),var(--bg)}

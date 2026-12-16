@@ -52,21 +52,23 @@ $services = q('SELECT id, name FROM products WHERE shop_id = ? AND active = 1 AN
 $staffList = q('SELECT id, name FROM users WHERE shop_id = ? AND active = 1 AND bookable = 1 ORDER BY name', [$sid])->fetchAll();
 $used = bookings_this_month($sid);
 $limit = limit_of('bookings_month');
-layout_start('Lịch hẹn');
+$ind = industry();
+$bw = $ind['booking_word'];
+layout_start($bw);
 ?>
-<h1>Lịch hẹn</h1>
-<p class="muted">Tháng này: <?= $used ?>/<?= $limit >= 1000000 ? '∞' : $limit ?> lịch hẹn</p>
-<details class="card" <?= !empty($_GET['new']) ? 'open' : '' ?>><summary>+ Thêm lịch hẹn</summary>
+<h1><?= h($bw) ?></h1>
+<p class="muted">Tháng này: <?= $used ?>/<?= $limit >= 1000000 ? '∞' : $limit ?> <?= h(mb_strtolower($bw)) ?></p>
+<details class="card" <?= !empty($_GET['new']) ? 'open' : '' ?>><summary>+ Thêm <?= h(mb_strtolower($bw)) ?></summary>
 <form method="post" class="grid">
   <?= csrf_field() ?><input type="hidden" name="action" value="add">
   <label>SĐT khách<input name="phone" inputmode="tel" required></label>
   <label>Tên khách<input name="name"></label>
-  <label>Dịch vụ<select name="product_id"><option value="0">-- Chọn --</option><?php foreach ($services as $s): ?><option value="<?= $s['id'] ?>"><?= h($s['name']) ?></option><?php endforeach; ?></select></label>
-  <label>Nhân viên<select name="staff_id"><option value="0">Bất kỳ</option><?php foreach ($staffList as $s): ?><option value="<?= $s['id'] ?>"><?= h($s['name']) ?></option><?php endforeach; ?></select></label>
+  <label><?= h($ind['item']) ?><select name="product_id"><option value="0">-- Chọn --</option><?php foreach ($services as $s): ?><option value="<?= $s['id'] ?>"><?= h($s['name']) ?></option><?php endforeach; ?></select></label>
+  <label><?= h($ind['staff_word']) ?><select name="staff_id"><option value="0">Bất kỳ</option><?php foreach ($staffList as $s): ?><option value="<?= $s['id'] ?>"><?= h($s['name']) ?></option><?php endforeach; ?></select></label>
   <label>Ngày<input type="date" name="date" value="<?= h($date) ?>" required></label>
   <label>Giờ<input type="time" name="time" required></label>
   <label class="wide">Ghi chú<input name="note"></label>
-  <div><button class="btn">Lưu lịch hẹn</button></div>
+  <div><button class="btn">Lưu</button></div>
 </form></details>
 
 <form class="filter">

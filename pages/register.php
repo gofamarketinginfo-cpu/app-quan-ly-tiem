@@ -4,6 +4,7 @@ if (current_user()) {
 }
 $errors = [];
 $ind = post('industry') ?: (string)($_GET['nganh'] ?? '');
+$ind = INDUSTRY_ALIASES[$ind] ?? $ind;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $shopName = post('shop_name');
     $owner = post('owner_name');
@@ -52,14 +53,17 @@ layout_start('Đăng ký', false);
   <form method="post" class="card">
     <?= csrf_field() ?>
     <div class="label">1. Tiệm của bạn kinh doanh ngành gì?</div>
+    <?php foreach (industries_by_group() as $g => $list): ?>
+    <div class="indgroup-label"><?= INDUSTRY_GROUPS[$g]['icon'] ?> <?= h(INDUSTRY_GROUPS[$g]['name']) ?></div>
     <div class="industries pick">
-      <?php foreach (INDUSTRIES as $k => $it): ?>
-        <label class="ind">
+      <?php foreach ($list as $k => $it): ?>
+        <label class="ind" title="<?= h($it['desc']) ?>">
           <input type="radio" name="industry" value="<?= $k ?>" <?= $ind === $k ? 'checked' : '' ?> required>
-          <span><i><?= $it['icon'] ?></i><?= h($it['name']) ?></span>
+          <span><i><?= $it['icon'] ?></i><?= h($it['name']) ?><small><?= h($it['desc']) ?></small></span>
         </label>
       <?php endforeach; ?>
     </div>
+    <?php endforeach; ?>
     <div class="label">2. Thông tin tiệm</div>
     <label>Tên tiệm<input name="shop_name" required value="<?= h(post('shop_name')) ?>" placeholder="VD: Mai Anh Nail"></label>
     <label>Tên chủ tiệm<input name="owner_name" required value="<?= h(post('owner_name')) ?>"></label>

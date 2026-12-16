@@ -42,7 +42,7 @@ layout_start($c['name']);
   <tr><td><a href="<?= url('order', ['id' => $o['id']]) ?>"><?= h($o['code']) ?></a></td><td><?= date('d/m/Y H:i', strtotime($o['created_at'])) ?></td><td class="r"><?= money($o['total']) ?></td><td><?= h($o['status']) === 'paid' ? 'Đã thu' : ($o['status'] === 'unpaid' ? 'Chưa thu' : 'Đã hủy') ?></td></tr>
   <?php endforeach; ?>
 </table>
-<?php if (feature('booking')): ?><h2>Lịch hẹn</h2>
+<?php if (feature('booking')): ?><h2><?= h(industry()['booking_word']) ?></h2>
 <table class="tbl">
   <?php foreach ($bookings as $b): ?>
   <tr><td><?= date('d/m/Y H:i', strtotime($b['start_at'])) ?></td><td><?= h($b['pname']) ?></td><td><?= h(booking_status_label($b['status'])) ?></td></tr>

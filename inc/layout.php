@@ -125,9 +125,9 @@ function layout_start(string $title, bool $nav = true): void
     }
     $defs += ['pos' => ['Bán hàng', 'cart'], 'orders' => ['Hóa đơn', 'receipt']];
     if ($ind['booking']) {
-        $defs['bookings'] = ['Lịch hẹn', 'calendar'];
+        $defs['bookings'] = [$ind['booking_word'], 'calendar'];
     }
-    $defs['customers'] = ['Khách hàng', 'users'];
+    $defs['customers'] = [$ind['customer_word'], 'users'];
     $defs['products'] = [$ind['item'] === 'Món' ? 'Thực đơn' : $ind['item'], 'box'];
     $defs['report'] = ['Doanh thu', 'chart'];
     if ($u['role'] === 'owner') {
