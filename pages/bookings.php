@@ -48,7 +48,7 @@ $rows = q(
      WHERE b.shop_id = ? AND DATE(b.start_at) = ? ORDER BY b.start_at",
     [$sid, $date]
 )->fetchAll();
-$services = q('SELECT id, name FROM products WHERE shop_id = ? AND active = 1 AND is_service = 1 ORDER BY name', [$sid])->fetchAll();
+$services = q('SELECT id, name FROM products WHERE shop_id = ? AND active = 1 AND is_service = 1 AND is_material = 0 ORDER BY name', [$sid])->fetchAll();
 $staffList = q('SELECT id, name FROM users WHERE shop_id = ? AND active = 1 AND bookable = 1 ORDER BY name', [$sid])->fetchAll();
 $used = bookings_this_month($sid);
 $limit = limit_of('bookings_month');

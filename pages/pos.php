@@ -10,7 +10,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         foreach ($items as $it) {
             $pid = (int)($it['id'] ?? 0);
             $qty = max(1, min(999, (int)($it['qty'] ?? 1)));
-            $p = q('SELECT id, name, price FROM products WHERE id = ? AND shop_id = ?', [$pid, $sid])->fetch();
+            $p = q('SELECT id, name, price FROM products WHERE id = ? AND shop_id = ? AND is_material = 0', [$pid, $sid])->fetch();
             if ($p) {
                 $amount = (int)$p['price'] * $qty;
                 $lines[] = [$p['id'], $p['name'], (int)$p['price'], $qty, $amount];
@@ -61,6 +61,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($status === 'paid') {
             q("UPDATE orders SET status = 'paid', paid_at = NOW() WHERE id = ?", [$oid]);
             q('UPDATE order_items SET is_new = 0 WHERE order_id = ?', [$oid]);
+            stock_apply_order($oid);
             $o = q('SELECT total FROM orders WHERE id = ?', [$oid])->fetch();
             log_activity('order_paid', 'Thu ' . money($o['total']) . ' ' . ($method === 'transfer' ? 'chuyển khoản' : 'tiền mặt') . ' cho ' . $code, $oid);
         }
@@ -86,6 +87,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             log_activity('discount', 'Giảm ' . money($discount) . ' cho ' . $code, $oid);
         }
         if ($status === 'paid') {
+            stock_apply_order($oid);
             log_activity('order_paid', 'Thu ' . money($total) . ' ' . ($method === 'transfer' ? 'chuyển khoản' : 'tiền mặt') . ' cho ' . $code, $oid);
         }
     }
@@ -96,7 +98,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect(url('order', ['id' => $oid]));
 }
 
-$products = q('SELECT id, name, price, category, image FROM products WHERE shop_id = ? AND active = 1 ORDER BY category, name', [$sid])->fetchAll();
+$products = q('SELECT id, name, price, category, image, barcode, track_stock, stock, min_stock, unit FROM products WHERE shop_id = ? AND active = 1 AND is_material = 0 ORDER BY category, name', [$sid])->fetchAll();
 // Tạo hóa đơn từ lịch hẹn
 $prefill = null;
 if (!empty($_GET['booking'])) {
@@ -121,11 +123,13 @@ layout_start('Bán hàng');
 <?php endif; ?>
 <div class="pos">
   <div class="pos-items">
-    <input id="search" placeholder="Tìm dịch vụ / món..." autocomplete="off">
+    <div class="searchbar"><input id="search" placeholder="Tìm tên hoặc quét mã vạch..." autocomplete="off" enterkeyhint="search">
+      <button type="button" class="btn alt scanbtn" id="scanbtn" title="Quét mã vạch bằng camera">📷 Quét</button></div>
     <div class="tiles">
       <?php foreach ($products as $p): ?>
-        <button type="button" class="tile" data-id="<?= $p['id'] ?>" data-name="<?= h($p['name']) ?>" data-price="<?= (int)$p['price'] ?>">
+        <button type="button" class="tile" data-id="<?= $p['id'] ?>" data-name="<?= h($p['name']) ?>" data-price="<?= (int)$p['price'] ?>" data-code="<?= h((string)$p['barcode']) ?>">
           <?= product_thumb($p, 'tileimg') ?><span><?= h($p['name']) ?></span><b><?= money($p['price']) ?></b>
+          <?php if ($p['track_stock']): ?><small class="stockleft <?= $p['stock'] <= $p['min_stock'] ? 'out' : '' ?>">Còn <?= qty_fmt($p['stock']) ?><?= $p['unit'] ? ' ' . h($p['unit']) : '' ?></small><?php endif; ?>
         </button>
       <?php endforeach; ?>
     </div>
@@ -159,6 +163,7 @@ layout_start('Bán hàng');
     <button class="btn full">Lưu hóa đơn</button>
   </form>
 </div>
+<script src="assets/scan.js?v=<?= APP_VERSION ?>"></script>
 <script>
 (function () {
   var cart = {};
@@ -192,10 +197,31 @@ layout_start('Bán hàng');
     render();
   });
   document.getElementById('discount').addEventListener('input', render);
-  document.getElementById('search').addEventListener('input', function () {
-    var s = this.value.toLowerCase();
-    document.querySelectorAll('.tile').forEach(function (b) { b.style.display = b.dataset.name.toLowerCase().indexOf(s) >= 0 ? '' : 'none'; });
+  var search = document.getElementById('search');
+  function filter() {
+    var s = search.value.toLowerCase();
+    document.querySelectorAll('.tile').forEach(function (b) { b.style.display = (b.dataset.name.toLowerCase().indexOf(s) >= 0 || (s && b.dataset.code === s)) ? '' : 'none'; });
+  }
+  // Mã vạch: máy quét cầm tay gõ mã + Enter, hoặc quét bằng camera điện thoại
+  function byCode(code) {
+    code = String(code).trim();
+    var t = code && document.querySelector('.tile[data-code="' + code.replace(/"/g, '') + '"]');
+    if (t) { add(t.dataset.id, t.dataset.name, +t.dataset.price); search.value = ''; filter(); t.classList.add('flashok'); setTimeout(function () { t.classList.remove('flashok'); }, 500); return true; }
+    return false;
+  }
+  search.addEventListener('input', filter);
+  search.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (!byCode(search.value)) {
+      var vis = Array.prototype.filter.call(document.querySelectorAll('.tile'), function (b) { return b.style.display !== 'none'; });
+      if (vis.length === 1) { vis[0].click(); search.value = ''; filter(); }
+      else if (/^\d{6,}$/.test(search.value.trim())) { alert('Không tìm thấy sản phẩm có mã ' + search.value.trim() + '. Vào Sản phẩm để gắn mã vạch.'); }
+    }
   });
+  document.getElementById('scanbtn').onclick = function () {
+    qlqScan(function (code) { if (!byCode(code)) alert('Không tìm thấy sản phẩm có mã ' + code + '. Vào Sản phẩm để gắn mã vạch.'); return true; });
+  };
   <?php if ($prefill && $prefill['product_id']):
       foreach ($products as $p) if ($p['id'] == $prefill['product_id']): ?>
   add('<?= (int)$p['id'] ?>', <?= json_encode($p['name']) ?>, <?= (int)$p['price'] ?>);

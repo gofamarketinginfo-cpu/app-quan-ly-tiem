@@ -29,6 +29,10 @@ $openTables = $seats ? q(
     [$sid]
 )->fetchAll() : [];
 $bookLink = base_url() . 'book.php?s=' . urlencode($shop['slug']);
+$isOwner = current_user()['role'] === 'owner';
+$lowStock = !$support ? low_stock_items($sid, 6) : [];
+$expSoon = $isOwner && !$support ? expiring_items($sid) : [];
+$shiftOpen = !$support ? open_shift($sid) : null;
 $needSetup = q('SELECT COUNT(*) FROM products WHERE shop_id = ?', [$sid])->fetchColumn() == 0;
 
 layout_start('Tổng quan');
@@ -75,6 +79,18 @@ layout_start('Tổng quan');
   <a class="btn" href="<?= url('pos') ?>">+ Tạo hóa đơn</a>
   <?php if ($ind['booking']): ?><a class="btn alt" href="<?= url('bookings', ['new' => 1]) ?>">+ Thêm <?= h(mb_strtolower($ind['booking_word'])) ?></a><?php endif; ?>
 </div>
+<?php endif; ?>
+
+<?php if ($lowStock || $expSoon): ?>
+<div class="card warnbox">
+  <?php if ($lowStock): ?><b>📦 Sắp hết hàng:</b> <?= implode(', ', array_map(fn($p) => h($p['name']) . ' (còn ' . qty_fmt($p['stock']) . ')', $lowStock)) ?>.
+  <?php if ($isOwner): ?><a href="<?= url('stock', ['tab' => 'in']) ?>">Nhập hàng</a><?php endif; ?><br><?php endif; ?>
+  <?php if ($expSoon): ?><b>⏰ Sắp hết hạn:</b> <?= implode(', ', array_map(fn($e) => h($e['name']) . ' (' . date('d/m', strtotime($e['expiry'])) . ')', array_slice($expSoon, 0, 6))) ?>.
+  <a href="<?= url('stock') ?>">Xem kho</a><?php endif; ?>
+</div>
+<?php endif; ?>
+<?php if (!$support): ?>
+<p class="muted"><?= $shiftOpen ? '🟢 Ca đang mở từ ' . date('H:i', strtotime($shiftOpen['opened_at'])) . ' (' . h($shiftOpen['opened_by']) . '). <a href="' . url('shift') . '">Chốt ca</a>' : '⚪ Chưa mở ca. <a href="' . url('shift') . '">Mở ca</a> để cuối ngày đối chiếu tiền mặt.' ?></p>
 <?php endif; ?>
 
 <?php if ($seats && !$support):

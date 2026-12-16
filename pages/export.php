@@ -14,6 +14,9 @@ $sets = [
 if (feature('booking')) {
     $sets['bookings'] = [$ind['booking_word'], 'Các lịch đã đặt trong khoảng ngày'];
 }
+$sets['stock'] = ['Tồn kho', 'Tồn kho hiện tại, giá vốn, giá trị tồn (không theo ngày)'];
+$sets['stockmoves'] = ['Nhập xuất kho', 'Lịch sử nhập hàng, bán, kiểm kho, xuất hủy'];
+$sets['cashbook'] = ['Sổ thu chi', 'Tiền bán hàng mỗi ngày + các khoản thu, chi khác'];
 $sets['log'] = ['Nhật ký hoạt động', 'Ai làm gì, lúc nào'];
 
 $from = (string)($_POST['from'] ?? $_GET['from'] ?? date('Y-m-01'));
@@ -84,6 +87,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'rows' => array_map(fn($b) => [$fmt($b['start_at']), $b['cname'], $b['cphone'], (string)$b['pname'], (string)$b['sname'],
                     booking_status_label($b['status']), $b['source'] === 'web' ? 'Online' : 'Tại tiệm', (string)$b['note']], $rows),
             ];
+        } elseif ($k === 'stock') {
+            $rows = q('SELECT * FROM products WHERE shop_id = ? AND track_stock = 1 ORDER BY is_material, category, name', [$sid])->fetchAll();
+            $sheets['Tồn kho'] = [
+                'head' => ['Tên', 'Loại', 'Nhóm', 'Mã vạch', 'Đơn vị', 'Tồn kho', 'Tồn tối thiểu', 'Giá vốn', 'Giá trị tồn', 'Giá bán'],
+                'widths' => [30, 14, 16, 16, 9, 10, 10, 12, 14, 12],
+                'rows' => array_map(fn($p) => [$p['name'], $p['is_material'] ? material_word() : 'Hàng bán', (string)$p['category'], (string)$p['barcode'], (string)$p['unit'],
+                    (float)$p['stock'], (float)$p['min_stock'], (int)$p['cost'], (int)round(max(0, (float)$p['stock']) * (int)$p['cost']), (int)$p['price']], $rows),
+            ];
+        } elseif ($k === 'stockmoves') {
+            $rows = q('SELECT m.*, p.name, p.unit FROM stock_moves m JOIN products p ON p.id = m.product_id
+                WHERE m.shop_id = ? AND m.created_at >= ? AND m.created_at < ? + INTERVAL 1 DAY ORDER BY m.id', $range)->fetchAll();
+            $sheets['Nhập xuất kho'] = [
+                'head' => ['Lúc', 'Mặt hàng', 'Loại', 'Số lượng', 'Đơn vị', 'Giá nhập / vốn', 'Hạn dùng', 'Ghi chú', 'Người làm'],
+                'widths' => [17, 30, 16, 10, 8, 13, 11, 30, 18],
+                'rows' => array_map(fn($m) => [$fmt($m['created_at']), $m['name'], STOCK_KINDS[$m['kind']] ?? $m['kind'], (float)$m['qty'], (string)$m['unit'],
+                    (int)$m['cost'], $m['expiry'] ? date('d/m/Y', strtotime($m['expiry'])) : '', (string)$m['note'], $m['user_name']], $rows),
+            ];
+        } elseif ($k === 'cashbook') {
+            $sales = q("SELECT DATE(paid_at) d, COUNT(*) n, SUM(total) s, SUM(CASE WHEN payment_method='cash' THEN total ELSE 0 END) cash
+                FROM orders WHERE shop_id = ? AND status = 'paid' AND paid_at >= ? AND paid_at < ? + INTERVAL 1 DAY GROUP BY DATE(paid_at)", $range)->fetchAll();
+            $lines = [];
+            foreach ($sales as $s) {
+                $lines[] = [$s['d'], 0, date('d/m/Y', strtotime($s['d'])), 'Thu', 'Bán hàng (' . $s['n'] . ' hóa đơn)', (int)$s['s'], 0,
+                    'TM ' . (int)$s['cash'] . ' / CK ' . ((int)$s['s'] - (int)$s['cash']), ''];
+            }
+            foreach (q('SELECT * FROM cashbook WHERE shop_id = ? AND entry_date BETWEEN ? AND ? ORDER BY entry_date, id', $range)->fetchAll() as $e) {
+                $lines[] = [$e['entry_date'], (int)$e['id'], date('d/m/Y', strtotime($e['entry_date'])), $e['kind'] === 'in' ? 'Thu' : 'Chi', $e['category'],
+                    $e['kind'] === 'in' ? (int)$e['amount'] : 0, $e['kind'] === 'out' ? (int)$e['amount'] : 0,
+                    ($e['method'] === 'cash' ? 'Tiền mặt' : 'Chuyển khoản') . ($e['note'] ? ' · ' . $e['note'] : ''), $e['user_name']];
+            }
+            usort($lines, fn($a, $b) => [$a[0], $a[1]] <=> [$b[0], $b[1]]);
+            $sheets['Sổ thu chi'] = [
+                'head' => ['Ngày', 'Thu / Chi', 'Khoản', 'Số tiền thu', 'Số tiền chi', 'Ghi chú', 'Người ghi'],
+                'widths' => [11, 9, 26, 14, 14, 36, 18],
+                'rows' => array_map(fn($l) => array_slice($l, 2), $lines),
+            ];
         } elseif ($k === 'log') {
             $rows = q('SELECT * FROM activity_log WHERE shop_id = ? AND created_at >= ? AND created_at < ? + INTERVAL 1 DAY ORDER BY id', $range)->fetchAll();
             $sheets['Nhật ký'] = [
@@ -129,10 +168,10 @@ layout_start('Xuất Excel');
   <div class="label">Chọn dữ liệu cần xuất (mỗi loại là 1 trang trong file Excel)</div>
   <div class="export-list">
     <?php foreach ($sets as $k => [$l, $d]): ?>
-      <label><input type="checkbox" name="sets[]" value="<?= $k ?>" <?= $k !== 'log' ? 'checked' : '' ?>><span><?= h($l) ?><small><?= h($d) ?></small></span></label>
+      <label><input type="checkbox" name="sets[]" value="<?= $k ?>" <?= !in_array($k, ['log', 'stockmoves'], true) ? 'checked' : '' ?>><span><?= h($l) ?><small><?= h($d) ?></small></span></label>
     <?php endforeach; ?>
   </div>
-  <p class="muted small">Danh sách <?= h(mb_strtolower($ind['customer_word'])) ?> và <?= h(mb_strtolower($sets['products'][0])) ?> xuất toàn bộ, không theo ngày.</p>
+  <p class="muted small">Danh sách <?= h(mb_strtolower($ind['customer_word'])) ?>, <?= h(mb_strtolower($sets['products'][0])) ?> và tồn kho xuất toàn bộ, không theo ngày.</p>
   <button class="btn">⬇️ Tải file Excel</button>
 </form>
 <?php layout_end();

@@ -45,6 +45,9 @@ function icon(string $name): string
         'log' => '<path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/>',
         'download' => '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/>',
         'key' => '<circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 9.2-9.2M17 6l3 3M15 8l2 2"/>',
+        'warehouse' => '<path d="M3 21V8l9-5 9 5v13"/><path d="M7 21v-8h10v8"/><path d="M7 17h10"/>',
+        'wallet' => '<path d="M20 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h15v13H5a2 2 0 0 1-2-2V5"/><path d="M16 14h.01"/>',
+        'cashier' => '<rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V5h10v6"/><path d="M10 8h4M7 16h.01M12 16h.01M17 16h.01"/>',
         'more' => '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
     ];
     return '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . ($p[$name] ?? '') . '</svg>';
@@ -139,14 +142,16 @@ function layout_start(string $title, bool $nav = true): void
     if (!empty($ind['qr'])) {
         $defs['live'] = ['Đơn gọi', 'bell'];
     }
-    $defs += ['pos' => ['Bán hàng', 'cart'], 'orders' => ['Hóa đơn', 'receipt']];
+    $defs += ['pos' => ['Bán hàng', 'cart'], 'orders' => ['Hóa đơn', 'receipt'], 'shift' => ['Chốt ca', 'cashier']];
     if ($ind['booking']) {
         $defs['bookings'] = [$ind['booking_word'], 'calendar'];
     }
     $defs['customers'] = [$ind['customer_word'], 'users'];
     $defs['products'] = [$ind['item'] === 'Món' ? 'Thực đơn' : $ind['item'], 'box'];
+    $defs['stock'] = ['Kho hàng', 'warehouse'];
     if (can_see_money()) {
         $defs['report'] = ['Doanh thu', 'chart'];
+        $defs['cashbook'] = ['Sổ thu chi', 'wallet'];
     }
     if (is_support_mode()) {
         // Chế độ hỗ trợ: ẩn mọi trang có doanh thu, hóa đơn, khách hàng

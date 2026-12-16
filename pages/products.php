@@ -36,6 +36,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('Đã ẩn mục.');
         redirect(url('products'));
     }
+    if ($action === 'recipe_add' && $id) {
+        $mid = (int)post('material_id');
+        $rq = qty_parse(post('qty'));
+        $ok = q('SELECT 1 FROM products WHERE id = ? AND shop_id = ? AND is_material = 0', [$id, $sid])->fetch()
+            && q('SELECT 1 FROM products WHERE id = ? AND shop_id = ? AND is_material = 1', [$mid, $sid])->fetch();
+        if ($ok && $rq > 0) {
+            q('INSERT INTO recipes (shop_id, product_id, material_id, qty) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE qty = VALUES(qty)', [$sid, $id, $mid, $rq]);
+            flash('Đã lưu định lượng.');
+        } else {
+            flash('Chọn ' . mb_strtolower(material_word()) . ' và nhập số lượng lớn hơn 0.', 'err');
+        }
+        redirect(url('products', ['edit' => $id]) . '#recipe');
+    }
+    if ($action === 'recipe_del' && $id) {
+        q('DELETE FROM recipes WHERE id = ? AND shop_id = ? AND product_id = ?', [(int)post('rid'), $sid, $id]);
+        redirect(url('products', ['edit' => $id]) . '#recipe');
+    }
     if ($action === 'restore' && $id) {
         q('UPDATE products SET active = 1 WHERE id = ? AND shop_id = ?', [$id, $sid]);
         flash('Đã hiện lại mục.');
@@ -47,8 +64,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $dur = feature('booking') ? max(0, min(600, (int)post('duration_min', 0))) : 0;
     $cat = post('category');
     $desc = mb_substr(post('description'), 0, 250);
-    $isService = feature('booking') && post('is_service') === '1' ? 1 : 0;
+    $isMaterial = post('kind') === 'material' ? 1 : 0;
+    $isService = !$isMaterial && feature('booking') && post('is_service') === '1' ? 1 : 0;
     $old = $id ? q('SELECT * FROM products WHERE id = ? AND shop_id = ?', [$id, $sid])->fetch() : null;
+    $barcode = preg_replace('/[^0-9A-Za-z\-.]/', '', (string)post('barcode'));
+    $barcode = $barcode !== '' ? substr($barcode, 0, 50) : null;
+    $unit = mb_substr(post('unit'), 0, 20) ?: null;
+    $cost = (int)preg_replace('/\D/', '', (string)post('cost'));
+    $track = $isMaterial || post('track_stock') === '1' ? 1 : 0;
+    $minStock = max(0, qty_parse(post('min_stock')));
+    if ($barcode && q('SELECT 1 FROM products WHERE shop_id = ? AND barcode = ? AND id <> ?', [$sid, $barcode, $id])->fetch()) {
+        flash('Mã vạch ' . $barcode . ' đã gắn cho mục khác.', 'err');
+        redirect(url('products', $id ? ['edit' => $id] : []));
+    }
     if ($name === '') {
         flash('Vui lòng nhập tên.', 'err');
         redirect(url('products', $id ? ['edit' => $id] : []));
@@ -80,15 +108,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($old) {
-        q('UPDATE products SET name=?, price=?, duration_min=?, category=?, is_service=?, image=?, description=? WHERE id=? AND shop_id=?',
-            [$name, $price, $dur, $cat ?: null, $isService, $image, $desc ?: null, $id, $sid]);
+        q('UPDATE products SET name=?, price=?, duration_min=?, category=?, is_service=?, image=?, description=?, barcode=?, unit=?, cost=?, track_stock=?, min_stock=?, is_material=? WHERE id=? AND shop_id=?',
+            [$name, $price, $dur, $cat ?: null, $isService, $image, $desc ?: null, $barcode, $unit, $cost, $track, $minStock, $isMaterial, $id, $sid]);
+        if ((int)$old['cost'] !== $cost) {
+            log_activity('price', 'Giá vốn "' . $name . '": ' . money($old['cost']) . ' → ' . money($cost));
+        }
         if ((int)$old['price'] !== $price) {
             log_activity('price', '"' . $name . '": ' . money($old['price']) . ' → ' . money($price));
         }
         flash('Đã cập nhật "' . $name . '".');
     } else {
-        q('INSERT INTO products (shop_id, name, price, duration_min, category, is_service, image, description) VALUES (?,?,?,?,?,?,?,?)',
-            [$sid, $name, $price, $dur, $cat ?: null, $isService, $image, $desc ?: null]);
+        q('INSERT INTO products (shop_id, name, price, duration_min, category, is_service, image, description, barcode, unit, cost, track_stock, min_stock, is_material) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            [$sid, $name, $price, $dur, $cat ?: null, $isService, $image, $desc ?: null, $barcode, $unit, $cost, $track, $minStock, $isMaterial]);
+        $newId = (int)db()->lastInsertId();
+        $opening = qty_parse(post('opening_stock'));
+        if ($track && $opening > 0) {
+            stock_move($sid, $newId, 'adjust', $opening, $cost, null, null, 'Tồn đầu kỳ');
+        }
         log_activity('product', 'Thêm "' . $name . '" giá ' . money($price));
         flash('Đã thêm "' . $name . '".');
     }
@@ -99,7 +135,13 @@ $edit = null;
 if (!empty($_GET['edit'])) {
     $edit = q('SELECT * FROM products WHERE id = ? AND shop_id = ?', [(int)$_GET['edit'], $sid])->fetch() ?: null;
 }
-$rows = q('SELECT * FROM products WHERE shop_id = ? ORDER BY active DESC, category, name', [$sid])->fetchAll();
+$all = q('SELECT * FROM products WHERE shop_id = ? ORDER BY active DESC, category, name', [$sid])->fetchAll();
+$rows = array_values(array_filter($all, fn($r) => !$r['is_material']));
+$materials = array_values(array_filter($all, fn($r) => $r['is_material']));
+$recipe = $edit && !$edit['is_material'] ? q('SELECT r.id, r.qty, m.name, m.unit, m.cost FROM recipes r JOIN products m ON m.id = r.material_id WHERE r.product_id = ? AND r.shop_id = ? ORDER BY m.name', [$edit['id'], $sid])->fetchAll() : [];
+$mWord = material_word();
+$newMaterial = !$edit && ($_GET['kind'] ?? '') === 'material';
+$isMat = $edit ? (bool)$edit['is_material'] : $newMaterial;
 $noImg = count(array_filter($rows, fn($r) => !$r['image']));
 $ind = industry();
 $isSalon = $ind['booking'];
@@ -113,24 +155,38 @@ layout_start($title);
 ?>
 <h1><?= h($title) ?> <small class="muted"><?= $count ?>/<?= $limit >= 100000 ? '∞' : $limit ?></small></h1>
 <?php if ($isOwner): ?>
-<details class="card" <?= $edit || !$rows ? 'open' : '' ?>><summary><?= $edit ? 'Sửa "' . h($edit['name']) . '"' : '+ Thêm ' . h(mb_strtolower($ind['item'])) ?></summary>
+<details class="card" <?= $edit || !$rows || $newMaterial ? 'open' : '' ?>><summary><?= $edit ? 'Sửa "' . h($edit['name']) . '"' : ($newMaterial ? '+ Thêm ' . h(mb_strtolower($mWord)) : '+ Thêm ' . h(mb_strtolower($ind['item']))) ?></summary>
 <form method="post" enctype="multipart/form-data" class="grid" id="pform">
   <?= csrf_field() ?>
   <input type="hidden" name="id" value="<?= (int)($edit['id'] ?? 0) ?>">
+  <label>Loại
+    <select name="kind" id="kind">
+      <option value="sell"><?= h($ind['item']) ?> (bán cho khách)</option>
+      <option value="material" <?= $isMat ? 'selected' : '' ?>><?= h($mWord) ?> (dùng nội bộ, không bán)</option>
+    </select>
+  </label>
   <label>Tên<input name="name" required value="<?= h($edit['name'] ?? '') ?>" placeholder="VD: <?= h($sample[0]) ?>"></label>
-  <label>Giá (đ)<input name="price" inputmode="numeric" value="<?= h($edit['price'] ?? '') ?>" placeholder="100000"></label>
+  <label class="sellonly">Giá bán (đ)<input name="price" inputmode="numeric" value="<?= h($edit['price'] ?? '') ?>" placeholder="100000"></label>
+  <label>Giá vốn / giá nhập (đ)<input name="cost" inputmode="numeric" value="<?= h($edit['cost'] ?? '') ?>" placeholder="Để tính lãi"></label>
+  <label>Đơn vị tính<input name="unit" value="<?= h($edit['unit'] ?? '') ?>" list="units" placeholder="VD: cái, hộp, kg, chai"></label>
+  <datalist id="units"><?php foreach (['cái', 'hộp', 'chai', 'gói', 'thùng', 'kg', 'g', 'lít', 'ml', 'vỉ', 'viên', 'tuýp', 'bó', 'bộ', 'đôi'] as $un): ?><option value="<?= $un ?>"><?php endforeach; ?></datalist>
+  <label>Mã vạch<span class="inrow"><input name="barcode" id="barcode" value="<?= h($edit['barcode'] ?? '') ?>" inputmode="numeric" placeholder="Quét hoặc gõ mã"><button type="button" class="btn alt small" id="scanbc">📷</button></span></label>
+  <label class="check sellonly"><input type="checkbox" name="track_stock" value="1" <?= ($edit ? $edit['track_stock'] : stock_default_on()) ? 'checked' : '' ?>> Theo dõi tồn kho (tự trừ khi bán)</label>
+  <label>Báo sắp hết khi còn<input name="min_stock" inputmode="decimal" value="<?= $edit ? h(qty_fmt($edit['min_stock'])) : '' ?>" placeholder="VD: 5"></label>
+  <?php if (!$edit): ?><label>Tồn kho hiện có<input name="opening_stock" inputmode="decimal" placeholder="VD: 20"></label>
+  <?php else: ?><div class="label-like">Tồn kho: <b><?= qty_fmt($edit['stock']) ?> <?= h((string)$edit['unit']) ?></b> · <a href="<?= url('stock', ['tab' => 'in', 'pid' => $edit['id']]) ?>">Nhập hàng</a> · <a href="<?= url('stock', ['tab' => 'check', 'pid' => $edit['id']]) ?>">Kiểm kho</a></div><?php endif; ?>
   <label>Nhóm<input name="category" value="<?= h($edit['category'] ?? '') ?>" list="cats" placeholder="VD: <?= h($ind['categories'][0]) ?>"></label>
   <datalist id="cats"><?php foreach ($ind['categories'] as $c): ?><option value="<?= h($c) ?>"><?php endforeach; ?></datalist>
   <?php if ($isSalon): ?>
-  <label>Thời gian (phút)<input name="duration_min" type="number" min="0" value="<?= h($edit['duration_min'] ?? 30) ?>"></label>
-  <label>Loại
+  <label class="sellonly">Thời gian (phút)<input name="duration_min" type="number" min="0" value="<?= h($edit['duration_min'] ?? 30) ?>"></label>
+  <label class="sellonly">Cách bán
     <select name="is_service">
       <option value="1" <?= ($edit['is_service'] ?? 1) ? 'selected' : '' ?>>Dịch vụ (cho phép đặt lịch)</option>
       <option value="0" <?= !($edit['is_service'] ?? 1) ? 'selected' : '' ?>>Sản phẩm bán kèm</option>
     </select>
   </label>
   <?php endif; ?>
-  <label class="wide">Mô tả ngắn (khách thấy khi quét QR, đặt lịch)<input name="description" maxlength="250" value="<?= h($edit['description'] ?? '') ?>" placeholder="<?= h($ind['hint']) ?>"></label>
+  <label class="wide sellonly">Mô tả ngắn (khách thấy khi quét QR, đặt lịch)<input name="description" maxlength="250" value="<?= h($edit['description'] ?? '') ?>" placeholder="<?= h($ind['hint']) ?>"></label>
 
   <div class="wide imgpick">
     <div class="label">Ảnh minh họa</div>
@@ -160,8 +216,39 @@ layout_start($title);
   </div>
   <div class="wide"><button class="btn"><?= $edit ? 'Lưu' : 'Thêm' ?></button> <?php if ($edit): ?><a href="<?= url('products') ?>">Hủy</a><?php endif; ?></div>
 </form>
+<?php if ($edit && !$edit['is_material']): ?>
+<div class="recipe" id="recipe">
+  <h3>Định lượng <?= h(mb_strtolower($mWord)) ?> <small class="muted">(không bắt buộc)</small></h3>
+  <p class="muted">Mỗi lần bán 1 "<?= h($edit['name']) ?>", kho tự trừ các <?= h(mb_strtolower($mWord)) ?> dưới đây và tính giá vốn.</p>
+  <?php if ($recipe): ?>
+  <table class="tbl"><tr><th><?= h($mWord) ?></th><th class="r">Số lượng</th><th class="r">Giá vốn</th><th></th></tr>
+    <?php $rc = 0; foreach ($recipe as $r): $rc += (float)$r['qty'] * (int)$r['cost']; ?>
+    <tr><td><?= h($r['name']) ?></td><td class="r"><?= qty_fmt($r['qty']) ?> <?= h((string)$r['unit']) ?></td><td class="r"><?= money(round((float)$r['qty'] * (int)$r['cost'])) ?></td>
+      <td class="r"><form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $edit['id'] ?>"><input type="hidden" name="rid" value="<?= $r['id'] ?>"><button class="link" name="action" value="recipe_del">Xóa</button></form></td></tr>
+    <?php endforeach; ?>
+    <tr><td colspan="2"><b>Giá vốn 1 phần</b></td><td class="r"><b><?= money(round($rc)) ?></b></td><td></td></tr>
+  </table>
+  <?php endif; ?>
+  <?php if ($materials): ?>
+  <form method="post" class="addline"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $edit['id'] ?>"><input type="hidden" name="action" value="recipe_add">
+    <select name="material_id"><?php foreach ($materials as $m) if ($m['active']): ?><option value="<?= $m['id'] ?>"><?= h($m['name']) ?><?= $m['unit'] ? ' (' . h($m['unit']) . ')' : '' ?></option><?php endif; ?></select>
+    <input name="qty" inputmode="decimal" placeholder="Số lượng" class="mini" required>
+    <button class="btn small">+ Thêm</button></form>
+  <?php else: ?>
+  <p class="muted">Chưa có <?= h(mb_strtolower($mWord)) ?> nào. <a href="<?= url('products', ['kind' => 'material']) ?>">Thêm <?= h(mb_strtolower($mWord)) ?></a> (VD: thịt bò, sữa, gel sơn...) rồi quay lại đây.</p>
+  <?php endif; ?>
+</div>
+<?php endif; ?>
 </details>
+<script src="assets/scan.js?v=<?= APP_VERSION ?>"></script>
 <script>
+(function () {
+  var kind = document.getElementById('kind');
+  function toggleKind() { document.querySelectorAll('#pform .sellonly').forEach(function (el) { el.hidden = kind.value === 'material'; }); }
+  kind.onchange = toggleKind; toggleKind();
+  document.getElementById('scanbc').onclick = function () { qlqScan(function (c) { document.getElementById('barcode').value = c; }); };
+  document.getElementById('barcode').addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+})();
 (function () {
   var preview = document.getElementById('preview'), preset = document.getElementById('preset'), photo = document.getElementById('photo');
   var MAX = <?= IMG_MAX_BYTES ?>;
@@ -201,13 +288,14 @@ layout_start($title);
 <?php endif; ?>
 
 <table class="tbl">
-  <tr><th></th><th>Tên</th><th>Nhóm</th><th class="r">Giá</th><?php if ($isSalon): ?><th>Phút</th><?php endif; ?><th></th></tr>
+  <tr><th></th><th>Tên</th><th>Nhóm</th><th class="r">Giá</th><th class="r">Tồn kho</th><?php if ($isSalon): ?><th>Phút</th><?php endif; ?><th></th></tr>
   <?php foreach ($rows as $r): ?>
   <tr class="<?= $r['active'] ? '' : 'off' ?>">
     <td class="imgcell"><?= product_thumb($r) ?></td>
     <td><?= h($r['name']) ?><?= $isSalon && $r['is_service'] ? ' <span class="tag">đặt lịch</span>' : '' ?><?php if ($r['description']): ?><br><small class="muted"><?= h($r['description']) ?></small><?php endif; ?></td>
     <td><?= h($r['category']) ?></td>
     <td class="r"><?= money($r['price']) ?></td>
+    <td class="r"><?= stock_cell($r) ?></td>
     <?php if ($isSalon): ?><td><?= $r['duration_min'] ?: '' ?></td><?php endif; ?>
     <td class="r">
       <?php if ($isOwner): ?>
@@ -219,4 +307,25 @@ layout_start($title);
   </tr>
   <?php endforeach; ?>
 </table>
+
+<h2><?= h($mWord) ?> <small class="muted">dùng nội bộ, không hiện khi bán</small></h2>
+<?php if (!$materials): ?>
+<p class="muted">Chưa có. <?= h($mWord) ?> là thứ tiệm mua về để dùng (VD: <?= $ind['group'] === 'food' ? 'thịt bò, bánh phở, sữa, cà phê hạt' : ($ind['group'] === 'beauty' ? 'gel sơn, thuốc nhuộm, tinh dầu, khăn' : 'bao bì, giấy gói, phụ kiện') ?>). Gắn định lượng vào <?= h(mb_strtolower($ind['item'])) ?> để kho tự trừ khi bán.
+<?php if ($isOwner): ?><a href="<?= url('products', ['kind' => 'material']) ?>">+ Thêm <?= h(mb_strtolower($mWord)) ?></a><?php endif; ?></p>
+<?php else: ?>
+<?php if ($isOwner): ?><p><a href="<?= url('products', ['kind' => 'material']) ?>">+ Thêm <?= h(mb_strtolower($mWord)) ?></a></p><?php endif; ?>
+<table class="tbl">
+  <tr><th>Tên</th><th>Nhóm</th><th class="r">Giá vốn</th><th class="r">Tồn kho</th><th></th></tr>
+  <?php foreach ($materials as $r): ?>
+  <tr class="<?= $r['active'] ? '' : 'off' ?>">
+    <td><?= h($r['name']) ?></td><td><?= h($r['category']) ?></td>
+    <td class="r"><?= $isOwner ? money($r['cost']) . ($r['unit'] ? '/' . h($r['unit']) : '') : '' ?></td>
+    <td class="r"><?= stock_cell($r) ?></td>
+    <td class="r"><?php if ($isOwner): ?><a href="<?= url('products', ['edit' => $r['id']]) ?>">Sửa</a>
+      <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $r['id'] ?>">
+        <button class="link" name="action" value="<?= $r['active'] ? 'delete' : 'restore' ?>"><?= $r['active'] ? 'Ẩn' : 'Hiện' ?></button></form><?php endif; ?></td>
+  </tr>
+  <?php endforeach; ?>
+</table>
+<?php endif; ?>
 <?php layout_end();

@@ -28,6 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         q("UPDATE orders SET status = 'paid', payment_method = ?, discount = ?, total = subtotal - ?, updated_at = NOW(), paid_at = NOW() WHERE id = ?",
             [$method, $disc, $disc, $id]);
         q('UPDATE order_items SET is_new = 0 WHERE order_id = ?', [$id]);
+        stock_apply_order($id);
         if ($disc !== (int)$o['discount']) {
             log_activity('discount', 'Giảm ' . money($disc) . ' cho ' . $o['code'], $id);
         }
@@ -35,6 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('Đã thu tiền ' . money((int)$o['subtotal'] - $disc) . '.');
     } elseif ($a === 'cancel' && $isOwner && $o['status'] !== 'cancelled') {
         q("UPDATE orders SET status = 'cancelled', updated_at = NOW() WHERE id = ?", [$id]);
+        stock_apply_order($id, 1);
         q('UPDATE order_items SET is_new = 0 WHERE order_id = ?', [$id]);
         log_activity('order_cancel', 'Hủy ' . $o['code'] . ($o['status'] === 'paid' ? ' (đã thu ' . money($o['total']) . ')' : ' (chưa thu, ' . money($o['total']) . ')'), $id);
         flash('Đã hủy hóa đơn.');
@@ -58,7 +60,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             recalc_order($id);
         }
     } elseif ($editable && $a === 'add') {
-        $p = q('SELECT id, name, price FROM products WHERE id = ? AND shop_id = ?', [(int)post('product_id'), $sid])->fetch();
+        $p = q('SELECT id, name, price FROM products WHERE id = ? AND shop_id = ? AND is_material = 0', [(int)post('product_id'), $sid])->fetch();
         $qty = max(1, min(99, (int)post('qty', 1)));
         if ($p) {
             q('INSERT INTO order_items (order_id, product_id, name, price, qty, amount) VALUES (?,?,?,?,?,?)',
@@ -74,7 +76,7 @@ $items = q('SELECT * FROM order_items WHERE order_id = ? ORDER BY id', [$id])->f
 $hasNew = (bool)array_filter($items, fn($i) => $i['is_new']);
 $publicLink = base_url() . 'invoice.php?t=' . $o['token'];
 $customer = $o['customer_id'] ? q('SELECT * FROM customers WHERE id = ?', [$o['customer_id']])->fetch() : null;
-$products = $o['status'] === 'unpaid' ? q('SELECT id, name, price FROM products WHERE shop_id = ? AND active = 1 ORDER BY category, name', [$sid])->fetchAll() : [];
+$products = $o['status'] === 'unpaid' ? q('SELECT id, name, price FROM products WHERE shop_id = ? AND active = 1 AND is_material = 0 ORDER BY category, name', [$sid])->fetchAll() : [];
 $shop = current_shop();
 layout_start('Hóa đơn ' . $o['code']);
 ?>
