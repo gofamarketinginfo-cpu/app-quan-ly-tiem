@@ -31,6 +31,7 @@ $rows = q(
     $params
 )->fetchAll();
 $cw = industry()['customer_word'];
+$money = can_see_money();
 layout_start($cw);
 ?>
 <h1><?= h($cw) ?></h1>
@@ -45,13 +46,13 @@ layout_start($cw);
 </form></details>
 <form class="filter"><input type="hidden" name="p" value="customers"><input name="s" value="<?= h($s) ?>" placeholder="Tìm tên hoặc SĐT"><button class="btn small">Tìm</button></form>
 <table class="tbl">
-  <tr><th>Tên</th><th>SĐT</th><th class="r">Số lần</th><th class="r">Đã chi</th><th>Lần cuối</th></tr>
+  <tr><th>Tên</th><th>SĐT</th><th class="r">Số lần</th><?php if ($money): ?><th class="r">Đã chi</th><?php endif; ?><th>Lần cuối</th></tr>
   <?php foreach ($rows as $r): ?>
   <tr>
     <td><a href="<?= url('customer', ['id' => $r['id']]) ?>"><?= h($r['name']) ?></a></td>
     <td><a href="<?= h(zalo_link($r['phone'])) ?>" target="_blank" title="Nhắn Zalo"><?= h($r['phone']) ?></a></td>
     <td class="r"><?= (int)$r['visits'] ?></td>
-    <td class="r"><?= money($r['spent']) ?></td>
+    <?php if ($money): ?><td class="r"><?= money($r['spent']) ?></td><?php endif; ?>
     <td><?= $r['last_visit'] ? date('d/m/Y', strtotime($r['last_visit'])) : '' ?></td>
   </tr>
   <?php endforeach; ?>

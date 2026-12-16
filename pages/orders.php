@@ -3,6 +3,9 @@ require_login();
 $sid = sid();
 $date = $_GET['date'] ?? date('Y-m-d');
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) $date = date('Y-m-d');
+$money = can_see_money();
+// Nhân viên không có quyền xem doanh thu: chỉ xem hóa đơn trong ngày hôm nay
+if (!$money) $date = date('Y-m-d');
 $rows = q(
     'SELECT o.*, c.name cname FROM orders o LEFT JOIN customers c ON c.id = o.customer_id
      WHERE o.shop_id = ? AND DATE(o.created_at) = ? ORDER BY o.id DESC',
@@ -13,8 +16,12 @@ foreach ($rows as $r) if ($r['status'] === 'paid') $sum += $r['total'];
 layout_start('Hóa đơn');
 ?>
 <h1>Hóa đơn</h1>
+<?php if ($money): ?>
 <form class="filter"><input type="hidden" name="p" value="orders"><input type="date" name="date" value="<?= h($date) ?>" onchange="this.form.submit()"></form>
 <p>Đã thu: <b><?= money($sum) ?></b> · <?= count($rows) ?> hóa đơn</p>
+<?php else: ?>
+<p class="muted">Hóa đơn hôm nay · <?= count($rows) ?> hóa đơn. Tổng doanh thu chỉ chủ tiệm xem được.</p>
+<?php endif; ?>
 <table class="tbl">
   <tr><th>Mã</th><th>Giờ</th><th>Khách<?= uses_seats() ? ' / ' . h(seat_word()) : '' ?></th><th class="r">Tổng</th><th>Trạng thái</th></tr>
   <?php foreach ($rows as $r): ?>

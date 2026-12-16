@@ -7,6 +7,11 @@ if (!$o) {
     flash('Không tìm thấy hóa đơn.', 'err');
     redirect(url('orders'));
 }
+// Nhân viên không có quyền xem doanh thu: chỉ mở hóa đơn hôm nay hoặc hóa đơn chưa thu
+if (!can_see_money() && $o['status'] !== 'unpaid' && date('Y-m-d', strtotime($o['created_at'])) !== date('Y-m-d')) {
+    flash('Bạn chỉ xem được hóa đơn trong ngày. Hóa đơn cũ chỉ chủ tiệm xem được.', 'err');
+    redirect(url('orders'));
+}
 $isOwner = current_user()['role'] === 'owner';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = post('action');

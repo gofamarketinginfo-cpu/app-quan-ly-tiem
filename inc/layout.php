@@ -115,7 +115,7 @@ function layout_start(string $title, bool $nav = true): void
 </head>
 <body class="<?= $withShell ? 'app' : 'auth' ?>">
 <?php if (!empty($_SESSION['impersonated_by'])): ?>
-  <div class="impersonate">Bạn đang xem tiệm này với quyền quản trị. <a href="admin.php?a=stop_impersonate">Quay lại trang quản trị</a></div>
+  <div class="impersonate">🔒 Chế độ hỗ trợ cài đặt: bạn chỉ chỉnh được danh mục, nhân viên, cài đặt. Doanh thu, hóa đơn và khách hàng của tiệm được ẩn. <a href="admin.php?a=stop_impersonate">Quay lại trang quản trị</a></div>
 <?php endif; ?>
 <?php if ($withShell):
     $ind = industry($shop);
@@ -129,7 +129,13 @@ function layout_start(string $title, bool $nav = true): void
     }
     $defs['customers'] = [$ind['customer_word'], 'users'];
     $defs['products'] = [$ind['item'] === 'Món' ? 'Thực đơn' : $ind['item'], 'box'];
-    $defs['report'] = ['Doanh thu', 'chart'];
+    if (can_see_money()) {
+        $defs['report'] = ['Doanh thu', 'chart'];
+    }
+    if (is_support_mode()) {
+        // Chế độ hỗ trợ: ẩn mọi trang có doanh thu, hóa đơn, khách hàng
+        $defs = array_diff_key($defs, array_flip(SUPPORT_BLOCKED_PAGES));
+    }
     if ($u['role'] === 'owner') {
         if (!empty($ind['qr'])) {
             $defs['qr'] = ['Mã QR', 'qr'];
@@ -141,7 +147,8 @@ function layout_start(string $title, bool $nav = true): void
     foreach ($defs as $k => [$label, $ico]) {
         $items[$k] = [$label, $ico, url($k), $active === $k, $k === 'live'];
     }
-    $bottomKeys = ['dashboard', 'pos', !empty($ind['qr']) ? 'live' : 'orders', $ind['booking'] ? 'bookings' : 'report'];
+    $bottomKeys = is_support_mode() ? ['dashboard', 'products', 'staff', 'settings']
+        : ['dashboard', 'pos', !empty($ind['qr']) ? 'live' : 'orders', $ind['booking'] ? 'bookings' : (can_see_money() ? 'report' : 'customers')];
     $bottom = [];
     foreach (array_unique($bottomKeys) as $k) {
         if (isset($items[$k])) {
@@ -151,7 +158,7 @@ function layout_start(string $title, bool $nav = true): void
     $sub = $ind['name'] . ' · Gói ' . PLAN_NAMES[effective_plan($shop)];
     shell_start('<a class="brand" href="' . url('dashboard') . '"><span class="brand-ico">' . $ind['icon'] . '</span><b>' . h($shop['name']) . '</b></a>',
         $sub, $items, $bottom, $u['name'], url('logout'), $items[$active][0] ?? $title);
-    if (!empty($ind['qr'])): ?>
+    if (!empty($ind['qr']) && !is_support_mode()): ?>
 <script>
 (function () {
   var ctx = null, KEY = 'qlq_last_<?= (int)$shop['id'] ?>';
@@ -202,7 +209,8 @@ function layout_end(): void
     $shop = $u ? current_shop() : null;
     ?>
 </main>
-<footer class="foot"><?= h(brand()) ?> v<?= APP_VERSION ?><?php if ($shop): ?> · Gói <?= h(PLAN_NAMES[effective_plan($shop)]) ?><?php endif; ?></footer>
+<footer class="foot"><?= h(brand()) ?> v<?= APP_VERSION ?><?php if ($shop): ?> · Gói <?= h(PLAN_NAMES[effective_plan($shop)]) ?><?php endif; ?>
+  · <a href="<?= url('privacy') ?>">Chính sách bảo mật</a> · <a href="<?= url('terms') ?>">Điều khoản sử dụng</a></footer>
 <?php if (!empty($GLOBALS['qlq_shell'])): ?>
   </div>
 </div>

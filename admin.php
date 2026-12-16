@@ -293,29 +293,23 @@ if ($a === 'shop') {
         redirect(aurl('shops'));
     }
     $users = q('SELECT * FROM users WHERE shop_id = ? ORDER BY role, id', [$id])->fetchAll();
-    $st = q(
-        "SELECT (SELECT COUNT(*) FROM orders WHERE shop_id = ? AND status='paid') orders,
-                (SELECT COALESCE(SUM(total),0) FROM orders WHERE shop_id = ? AND status='paid' AND created_at >= NOW() - INTERVAL 30 DAY) rev30,
-                (SELECT COUNT(*) FROM customers WHERE shop_id = ?) customers,
-                (SELECT COUNT(*) FROM products WHERE shop_id = ?) products,
-                (SELECT COUNT(*) FROM bookings WHERE shop_id = ?) bookings",
-        [$id, $id, $id, $id, $id]
-    )->fetch();
+    // Bảo mật: trang quản trị KHÔNG đọc doanh thu, hóa đơn, khách hàng của tiệm. Chỉ số liệu cài đặt.
+    $productCount = (int)q('SELECT COUNT(*) FROM products WHERE shop_id = ?', [$id])->fetchColumn();
     admin_start($shop['name']); ?>
     <p><a href="<?= aurl('shops') ?>">← Danh sách tiệm</a></p>
     <h1><?= INDUSTRIES[$shop['industry']]['icon'] ?? '' ?> <?= h($shop['name']) ?></h1>
     <div class="actions">
-      <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><button class="btn" name="action" value="impersonate">Vào trang quản lý của tiệm</button></form>
+      <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><button class="btn" name="action" value="impersonate" title="Chỉ chỉnh danh mục, nhân viên, cài đặt. Không xem được doanh thu, hóa đơn, khách hàng.">🔒 Vào hỗ trợ cài đặt</button></form>
       <?php if (feature('booking', $shop)): ?><a class="btn alt" target="_blank" href="book.php?s=<?= h(urlencode($shop['slug'])) ?>">Trang đặt lịch ↗</a><?php endif; ?>
       <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><button class="btn alt" name="action" value="samples">Thêm danh mục mẫu</button></form>
     </div>
     <div class="stats">
-      <div class="stat"><span>Hóa đơn đã thu</span><b><?= (int)$st['orders'] ?></b></div>
-      <div class="stat"><span>Doanh thu 30 ngày</span><b><?= money($st['rev30']) ?></b></div>
-      <div class="stat"><span>Khách hàng</span><b><?= (int)$st['customers'] ?></b></div>
-      <div class="stat"><span>Dịch vụ/món</span><b><?= (int)$st['products'] ?></b></div>
-      <div class="stat"><span>Lịch hẹn</span><b><?= (int)$st['bookings'] ?></b></div>
+      <div class="stat"><span>Gói</span><b><?= h(PLAN_NAMES[effective_plan($shop)]) ?></b></div>
+      <div class="stat"><span>Tài khoản</span><b><?= count($users) ?></b></div>
+      <div class="stat"><span>Dịch vụ/món</span><b><?= $productCount ?></b></div>
+      <div class="stat"><span>Hoạt động gần nhất</span><b><?= $shop['last_active_at'] ? date('d/m/Y', strtotime($shop['last_active_at'])) : 'Chưa' ?></b></div>
     </div>
+    <p class="muted">🔒 Doanh thu, hóa đơn và khách hàng là dữ liệu riêng của tiệm. Trang quản trị không hiển thị các số liệu này.</p>
     <form method="post" class="card grid"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="action" value="save_shop">
       <h3>Thông tin tiệm</h3>
       <label>Tên tiệm<input name="name" required value="<?= h($shop['name']) ?>"></label>

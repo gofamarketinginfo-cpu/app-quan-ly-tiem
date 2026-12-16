@@ -1,5 +1,9 @@
 <?php
 require_login();
+if (!can_see_money()) {
+    flash('Chỉ chủ tiệm (hoặc nhân viên được chủ tiệm cho phép) mới xem được doanh thu.', 'err');
+    redirect(url('dashboard'));
+}
 $sid = sid();
 $days = limit_of('report_days');
 $days = min($days, 90);

@@ -2,6 +2,8 @@
 require_login();
 $shop = current_shop();
 $sid = sid();
+$money = can_see_money();
+$support = is_support_mode();
 $today = q(
     "SELECT COUNT(*) n, COALESCE(SUM(total),0) s FROM orders WHERE shop_id = ? AND status = 'paid' AND DATE(created_at) = CURDATE()",
     [$sid]
@@ -52,20 +54,30 @@ layout_start('Tổng quan');
     </ol>
   </div>
 <?php endif; ?>
+<?php if (!$support): ?>
 <div class="stats">
+  <?php if ($money): ?>
   <div class="stat"><span>Doanh thu hôm nay</span><b><?= money($today['s']) ?></b></div>
   <div class="stat"><span>Hóa đơn hôm nay</span><b><?= (int)$today['n'] ?></b></div>
   <div class="stat"><span>Doanh thu tháng này</span><b><?= money($month) ?></b></div>
+  <?php else: ?>
+  <div class="stat"><span>Hóa đơn hôm nay</span><b><?= (int)$today['n'] ?></b></div>
+  <?php endif; ?>
   <?php if ($ind['booking']): ?><div class="stat"><span>Lịch chờ xác nhận</span><b><?= $pending ?></b></div><?php endif; ?>
   <?php if ($seats): ?><div class="stat"><span><?= h($word) ?> đang có khách</span><b><?= count($openTables) ?>/<?= (int)$shop['table_count'] ?></b></div><?php endif; ?>
 </div>
+<?php endif; ?>
 
+<?php if ($support): ?>
+<div class="card hint">🔒 <b>Chế độ hỗ trợ cài đặt.</b> Doanh thu, hóa đơn, khách hàng và lịch hẹn của tiệm được ẩn với quản trị viên. Bạn chỉ chỉnh được danh mục, nhân viên và cài đặt.</div>
+<?php else: ?>
 <div class="actions">
   <a class="btn" href="<?= url('pos') ?>">+ Tạo hóa đơn</a>
   <?php if ($ind['booking']): ?><a class="btn alt" href="<?= url('bookings', ['new' => 1]) ?>">+ Thêm <?= h(mb_strtolower($ind['booking_word'])) ?></a><?php endif; ?>
 </div>
+<?php endif; ?>
 
-<?php if ($seats):
+<?php if ($seats && !$support):
     $byTable = [];
     foreach ($openTables as $t) { $byTable[$t['table_no']][] = $t; } ?>
 <h2>Sơ đồ <?= h(mb_strtolower($word)) ?></h2>
@@ -88,7 +100,7 @@ layout_start('Tổng quan');
 </div>
 <?php endif; ?>
 
-<?php if ($ind['booking']): ?>
+<?php if ($ind['booking'] && !$support): ?>
 <h2><?= h($ind['booking_word']) ?> hôm nay (<?= count($bookings) ?>)</h2>
 <?php if (!$bookings): ?><p class="muted">Chưa có <?= h(mb_strtolower($ind['booking_word'])) ?> nào hôm nay.</p><?php endif; ?>
 <div class="list">

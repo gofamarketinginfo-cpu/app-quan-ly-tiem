@@ -67,6 +67,15 @@ $tagline = setting('tagline', 'Phần mềm quản lý bán hàng miễn phí ch
   </section>
 
   <section class="sec">
+    <div class="sec-head"><span class="kicker">Bảo mật</span><h2>Doanh thu của tiệm, chỉ chủ tiệm biết</h2><p>Dữ liệu là của bạn. Chúng tôi không bán, không chia sẻ, không xem doanh thu của tiệm.</p></div>
+    <div class="privacy-band">
+      <div class="card"><div class="fi">🔒</div><b>Quản trị không xem được doanh thu</b><p>Trang quản trị của chúng tôi chỉ thấy tên tiệm và gói. Không thấy số tiền, hóa đơn hay khách hàng.</p></div>
+      <div class="card"><div class="fi">👤</div><b>Nhân viên chỉ bán hàng</b><p>Nhân viên tạo hóa đơn, thu tiền. Doanh thu và báo cáo chỉ chủ tiệm xem, trừ khi bạn cho phép.</p></div>
+      <div class="card"><div class="fi">🗂️</div><b>Dữ liệu thuộc về bạn</b><p>Yêu cầu bản sao hoặc xóa vĩnh viễn bất cứ lúc nào. <a href="<?= url('privacy') ?>">Xem chính sách bảo mật</a>.</p></div>
+    </div>
+  </section>
+
+  <section class="sec">
     <div class="sec-head"><span class="kicker">Bắt đầu</span><h2>3 bước là dùng được</h2></div>
     <div class="steps">
       <div class="step"><b>Đăng ký</b><p>Chọn ngành, nhập tên tiệm và số điện thoại.</p></div>
@@ -98,6 +107,7 @@ $tagline = setting('tagline', 'Phần mềm quản lý bán hàng miễn phí ch
   <?= h(brand()) ?>
   <?php if ($hotline): ?> · Hotline: <a href="tel:<?= h($hotline) ?>"><?= h($hotline) ?></a><?php endif; ?>
   <?php if ($zalo): ?> · <a href="<?= h(zalo_link($zalo)) ?>" target="_blank">Zalo hỗ trợ</a><?php endif; ?>
+  · <a href="<?= url('privacy') ?>">Chính sách bảo mật</a> · <a href="<?= url('terms') ?>">Điều khoản sử dụng</a>
 </footer>
 <script>
 var deferred;
