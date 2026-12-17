@@ -21,6 +21,7 @@ $bookings = q(
 )->fetchAll();
 $pending = (int)q("SELECT COUNT(*) FROM bookings WHERE shop_id = ? AND status = 'pending' AND start_at >= NOW()", [$sid])->fetchColumn();
 $ind = industry($shop);
+$walkNew = !$support && bookings_merged($shop) ? (int)q("SELECT COUNT(DISTINCT o.id) FROM orders o JOIN order_items oi ON oi.order_id = o.id WHERE o.shop_id = ? AND o.status = 'unpaid' AND oi.is_new = 1", [$sid])->fetchColumn() : 0;
 $seats = uses_seats($shop) && $shop['table_count'] > 0;
 $word = seat_word($shop);
 $openTables = $seats ? open_table_orders($sid) : [];
@@ -70,7 +71,8 @@ layout_start('Tổng quan');
   <?php if ($debtTotal): ?><a class="stat" href="<?= url('debts') ?>"><span>Khách đang nợ</span><b class="num-out"><?= money($debtTotal) ?></b></a><?php endif; ?>
   <?php if ($recDue): ?><a class="stat warn" href="<?= url('records', ['tab' => 'next']) ?>"><span><?= h(record_type($shop)['next']) ?>: cần nhắc khách</span><b><?= count($recDue) ?></b></a><?php endif; ?>
   <?php if ($delToday && (int)$delToday['n']): ?><a class="stat warn" href="<?= url('deliveries') ?>"><span><?= h(delivery_word($shop)) ?> cần giao hôm nay<?= (int)$delToday['late'] ? ' (' . (int)$delToday['late'] . ' quá giờ)' : '' ?></span><b><?= (int)$delToday['n'] ?></b></a><?php endif; ?>
-  <?php if ($ind['booking']): ?><div class="stat"><span>Lịch chờ xác nhận</span><b><?= $pending ?></b></div><?php endif; ?>
+  <?php if ($walkNew): ?><a class="stat warn" href="<?= url('bookings') ?>"><span>Khách QR chờ nhận</span><b><?= $walkNew ?></b></a><?php endif; ?>
+  <?php if ($ind['booking']): ?><a class="stat" href="<?= url('bookings') ?>"><span>Lịch chờ xác nhận</span><b><?= $pending ?></b></a><?php endif; ?>
   <?php if ($seats): ?><div class="stat"><span><?= h($word) ?> đang có khách</span><b><?= count($openTables) ?>/<?= (int)$shop['table_count'] ?></b></div><?php endif; ?>
 </div>
 <?php endif; ?>

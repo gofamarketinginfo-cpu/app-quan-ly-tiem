@@ -260,6 +260,16 @@ function feature(string $f, ?array $shop = null): bool
     return !empty(industry($shop)[$f]);
 }
 
+/**
+ * Ngành làm đẹp có cả đặt lịch và QR (Salon tóc, Nail, Spa...): không có mục "Đơn gọi" riêng.
+ * Khách quét QR tại quầy / ghế hay đặt lịch online đều hiện chung ở mục Lịch hẹn (v1.7.0).
+ */
+function bookings_merged(?array $shop = null): bool
+{
+    $i = industry($shop);
+    return $i['group'] === 'beauty' && !empty($i['booking']) && !empty($i['qr']);
+}
+
 /** Ngành theo nhóm: group => [key => ngành]. */
 function industries_by_group(): array
 {

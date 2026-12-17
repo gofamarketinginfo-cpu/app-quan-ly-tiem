@@ -10,10 +10,13 @@
   if (!cfgEl) return;
   var C = cfgEl.dataset;
   var SHOP = C.shop, HAS_QR = C.qr === '1', HAS_K = C.kitchen === '1', PAGE = C.page || '';
-  var URLS = {live: 'index.php?p=live', kitchen: 'index.php?p=kitchen&st=kitchen', bar: 'index.php?p=kitchen&st=bar'};
+  // v1.7.0: HAS_BOOK = có lịch hẹn (báo lịch đặt online mới); MERGED = ngành làm đẹp, khách quét QR cũng vào Lịch hẹn
+  var HAS_BOOK = C.book === '1', MERGED = C.merged === '1', BW = C.bw || 'Lịch hẹn';
+  var URLS = {live: 'index.php?p=live', book: 'index.php?p=bookings', kitchen: 'index.php?p=kitchen&st=kitchen', bar: 'index.php?p=kitchen&st=bar'};
   var PREF_KEY = 'qlq_alert_pref_' + SHOP, ON_KEY = 'qlq_alert_on_' + SHOP;
   var TYPES = [];
-  if (HAS_QR) TYPES.push(['live', 'Đơn gọi mới (khách gọi món / đặt qua QR)']);
+  if (HAS_QR && !MERGED) TYPES.push(['live', 'Đơn gọi mới (khách gọi món / đặt qua QR)']);
+  if (HAS_BOOK) TYPES.push(['book', MERGED ? 'Khách mới: quét QR tại tiệm hoặc đặt lịch online' : BW + ' online mới']);
   if (HAS_K) { TYPES.push(['kitchen', 'Món mới cho Bếp']); TYPES.push(['bar', 'Món mới cho Pha chế']); }
   if (!TYPES.length) return;
 
@@ -57,6 +60,7 @@
   }
   var SOUNDS = {
     live: function () { return tone([880, 880, 880, 0, 880, 880, 880], 0.22); },      // đơn gọi: 2 hồi "tít tít tít"
+    book: function () { return tone([880, 880, 880, 0, 880, 880, 880], 0.22); },      // khách mới / lịch hẹn mới: như đơn gọi
     kitchen: function () { return tone([660, 880, 660, 880], 0.28); },               // bếp: "ting tong" x2
     bar: function () { return tone([1046, 784, 1046, 784], 0.28); }                  // pha chế: cao hơn
   };
@@ -89,7 +93,7 @@
     if (old) old.remove();
     var t = document.createElement('div');
     t.className = 'qlq-toast t-' + type; t.dataset.type = type;
-    var ico = type === 'live' ? '🔔' : type === 'bar' ? '🥤' : '🍳';
+    var ico = type === 'live' ? '🔔' : type === 'book' ? '📅' : type === 'bar' ? '🥤' : '🍳';
     t.innerHTML = '<span class="qt-ico">' + ico + '</span><span class="qt-txt"><b></b><small></small>' +
       (soundReady() ? '' : '<small class="qt-mute">Chạm vào màn hình 1 lần để bật chuông.</small>') +
       '</span><a class="btn small" href="' + URLS[type] + '">Xem</a><button type="button" class="qt-x" aria-label="Đóng">×</button>';
@@ -101,7 +105,7 @@
   window.qlqToast = toast;
 
   /* ---------- Hỏi máy chủ định kỳ ---------- */
-  var KEYS = {live: 'qlq_last_' + SHOP, kitchen: 'qlq_prep_kitchen_' + SHOP, bar: 'qlq_prep_bar_' + SHOP};
+  var KEYS = {live: 'qlq_last_' + SHOP, book: 'qlq_book_' + SHOP, kitchen: 'qlq_prep_kitchen_' + SHOP, bar: 'qlq_prep_bar_' + SHOP};
   var baseTitle = document.title.replace(/^\(\d+\) /, '');
   var blink = null;
   function flashTitle(msg) {
@@ -127,13 +131,14 @@
   }
 
   function alertNew(type, title, body) {
-    var onPage = (type === 'live' && PAGE === 'live') || (type !== 'live' && PAGE === 'kitchen');
+    var onPage = (type === 'live' && PAGE === 'live') || (type === 'book' && PAGE === 'bookings') ||
+      ((type === 'kitchen' || type === 'bar') && PAGE === 'kitchen');
     if (wants(type)) {
       if (!beeped) { window.qlqBeep(type); beeped = true; } // nhiều loại cùng lúc: chỉ kêu 1 lần
       sysNotify(type, title, body);
       if (document.hidden) flashTitle(title);
     }
-    if (type === 'live' && window.qlqOnNew) window.qlqOnNew();
+    if ((type === 'live' || type === 'book') && window.qlqOnNew) window.qlqOnNew();
     if (wants(type) && !onPage) toast(type, title, body);
   }
 
@@ -142,10 +147,16 @@
     if (busy) return; busy = true;
     fetch('index.php?p=live&json=1', {credentials: 'same-origin', cache: 'no-store'}).then(function (r) { return r.json(); }).then(function (d) {
       busy = false; beeped = false;
-      document.querySelectorAll('[data-live-badge]').forEach(function (b) { b.hidden = !d.new; b.textContent = d.new; });
-      if (!blink) document.title = (d.new ? '(' + d.new + ') ' : '') + baseTitle;
+      // Ngành làm đẹp: số trên mục Lịch hẹn = số khách quét QR chưa nhận + lịch online chờ xác nhận
+      var cnt = MERGED ? (d.orders || 0) + (d.bookings || 0) : (HAS_QR ? d.new : 0);
+      document.querySelectorAll('[data-live-badge]').forEach(function (b) { b.hidden = !cnt; b.textContent = cnt; });
+      if (!blink) document.title = (cnt ? '(' + cnt + ') ' : '') + baseTitle;
       if (HAS_QR && isNew('live', d.last) && d.new > 0) {
-        alertNew('live', 'Có đơn gọi mới', d.new + ' món/dịch vụ đang chờ xác nhận');
+        if (MERGED) alertNew('book', 'Khách quét QR tại tiệm', d.orders + ' khách đang chờ nhận · xem ở ' + BW);
+        else alertNew('live', 'Có đơn gọi mới', d.new + ' món/dịch vụ đang chờ xác nhận');
+      }
+      if (HAS_BOOK && isNew('book', d.blast || 1)) {
+        alertNew('book', 'Có ' + BW.toLowerCase() + ' online mới', (d.bookings || 0) + ' lịch đang chờ xác nhận');
       }
       if (HAS_K) {
         var p = d.prep || {};

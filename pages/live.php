@@ -6,12 +6,16 @@ $shop = current_shop();
 if (isset($_GET['json'])) {
     header('Content-Type: application/json');
     $r = q(
-        "SELECT COUNT(*) n, COALESCE(MAX(oi.id),0) last FROM order_items oi JOIN orders o ON o.id = oi.order_id
+        "SELECT COUNT(*) n, COUNT(DISTINCT o.id) orders, COALESCE(MAX(oi.id),0) last FROM order_items oi JOIN orders o ON o.id = oi.order_id
          WHERE o.shop_id = ? AND oi.is_new = 1 AND o.status <> 'cancelled'",
         [$sid]
     )->fetch();
     $p = feature('booking') ? (int)q("SELECT COUNT(*) FROM bookings WHERE shop_id = ? AND status = 'pending' AND start_at >= NOW()", [$sid])->fetchColumn() : 0;
-    $out = ['new' => (int)$r['n'], 'last' => (int)$r['last'], 'bookings' => $p];
+    $out = ['new' => (int)$r['n'], 'orders' => (int)$r['orders'], 'last' => (int)$r['last'], 'bookings' => $p];
+    if (feature('booking')) {
+        // Lịch khách tự đặt online mới nhất (để kêu chuông khi có lịch mới)
+        $out['blast'] = (int)q("SELECT COALESCE(MAX(id),0) FROM bookings WHERE shop_id = ? AND source = 'web'", [$sid])->fetchColumn();
+    }
     if (has_kitchen($shop)) {
         // Món đang chờ bếp / pha chế: số món và lúc món mới nhất được gửi vào (để báo ở mọi trang)
         foreach (q("SELECT oi.station, COUNT(*) n, COALESCE(SUM(oi.qty), 0) qty, UNIX_TIMESTAMP(MAX(oi.prep_at)) t, MAX(oi.id) last
@@ -23,6 +27,10 @@ if (isset($_GET['json'])) {
     }
     echo json_encode($out);
     exit;
+}
+if (bookings_merged($shop)) {
+    // Ngành làm đẹp: khách quét QR hiện chung ở mục Lịch hẹn
+    redirect(url('bookings'));
 }
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $oid = (int)post('id');

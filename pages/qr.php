@@ -29,7 +29,7 @@ layout_start('Mã QR ' . ($isFood ? 'gọi món' : 'chọn dịch vụ'));
 </form>
 <div class="noprint">
   <p>Mỗi <?= mb_strtolower($word) ?> có một mã riêng để tiệm biết khách ngồi ở đâu. In trang này ra, cắt và dán lên <?= mb_strtolower($word) ?>.
-    Khi khách gửi, đơn hiện ở mục <a href="<?= url('live') ?>">Đơn gọi</a> và điện thoại của bạn sẽ kêu chuông.</p>
+    Khi khách gửi, <?php if (bookings_merged($shop)): ?>khách hiện ở mục <a href="<?= url('bookings') ?>"><?= h(industry($shop)['booking_word']) ?></a> (chung với khách đặt lịch online)<?php else: ?>đơn hiện ở mục <a href="<?= url('live') ?>">Đơn gọi</a><?php endif; ?> và điện thoại của bạn sẽ kêu chuông.</p>
   <div class="actions"><a class="btn" href="#" onclick="window.print();return false">In mã QR</a>
     <a class="btn alt" target="_blank" href="<?= h($codes[0][1]) ?>">Xem thử menu khách thấy</a></div>
 </div>

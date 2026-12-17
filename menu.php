@@ -55,7 +55,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $cid = $phone !== '' ? find_or_create_customer($sid, post('name'), $phone) : null;
         $who = trim(post('name'));
-        $note = trim(($who !== '' && !$cid ? $who . ': ' : '') . mb_substr(post('note'), 0, 200));
+        $note = trim(mb_substr(post('note'), 0, 200));
+        if ($who !== '' && !$cid) $note = $who . ($note !== '' ? ': ' . $note : '');
         $o = add_to_table_order($sid, $table, $lines, 'qr', $cid, $note !== '' ? $note : null, true);
         $_SESSION['qr_count'][] = time();
         attempt_add('qr', $sid . '|' . client_ip());

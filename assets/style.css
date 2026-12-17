@@ -659,3 +659,6 @@ a.stat{color:var(--ink);text-decoration:none}
 @keyframes qlqin{from{transform:translateY(-10px);opacity:0}}
 @media(max-width:900px){.qlq-toasts{top:62px;right:12px;left:12px;width:auto}.bell-btn{width:36px;height:36px}.bell-menu{position:fixed;top:60px;left:12px;right:12px;width:auto;max-width:none}}
 @media print{.qlq-toasts,.bell-wrap{display:none!important}}
+/* v1.7.0: khách quét QR hiện chung trong Lịch hẹn (ngành làm đẹp) */
+.list .row.walkin{border-left:4px solid var(--pri)}
+.list .row.walkin.isnew{border:2px solid var(--acc);border-left-width:6px;background:#fffaf5;animation:pulse 1.6s ease-in-out 3}
