@@ -56,7 +56,7 @@ layout_start('Bếp / Pha chế');
   <a class="<?= $st === 'kitchen' ? 'on' : '' ?>" href="<?= url('kitchen', ['st' => 'kitchen']) ?>">🍳 Bếp (<?= (int)($counts['kitchen'] ?? 0) ?>)</a>
   <a class="<?= $st === 'bar' ? 'on' : '' ?>" href="<?= url('kitchen', ['st' => 'bar']) ?>">🥤 Pha chế (<?= (int)($counts['bar'] ?? 0) ?>)</a>
 </div>
-<div class="card hint noprint">Món mới tự hiện ở đây. Chuông và thông báo món mới chạy <b>ở mọi trang</b> trong app (kể cả khi đang mở tab khác); chọn máy này nhận báo Bếp hay Pha chế ở nút 🔔 góc trên. Làm xong bấm <b>Xong</b>, phục vụ sẽ thấy trên hóa đơn. Món đặt là <b>Lấy sẵn</b> trong Thực đơn sẽ không hiện ở đây. <button class="btn small" id="enableNotify">Bật chuông và thông báo</button></div>
+<div class="card hint noprint">Món mới tự hiện ở đây. Làm xong bấm <b>Xong</b>, phục vụ sẽ thấy trên hóa đơn. Món đặt là <b>Lấy sẵn</b> trong Thực đơn sẽ không hiện ở đây.</div>
 <p class="muted kempty"<?= $byOrder ? ' hidden' : '' ?>>Không có món nào đang chờ. 🎉</p>
 <div class="kgrid">
 <?php foreach ($byOrder as $oid => $items): $first = $items[0]; $mins = (int)floor(($now - strtotime($first['prep_at'])) / 60); ?>
@@ -99,8 +99,6 @@ layout_start('Bếp / Pha chế');
     c.classList.add('printing'); document.body.classList.add('print-ticket'); window.print();
     setTimeout(function () { c.classList.remove('printing'); document.body.classList.remove('print-ticket'); }, 500);
   });
-  var btn = document.getElementById('enableNotify');
-  btn.onclick = function () { window.qlqEnableAlerts && window.qlqEnableAlerts(); btn.textContent = 'Đã bật'; btn.disabled = true; };
   var sig = <?= json_encode($sig) ?>, n = <?= count($rows) ?>, url = <?= json_encode(url('kitchen', ['st' => $st])) ?>;
   setInterval(function () {
     if (document.hidden) return;
