@@ -2,7 +2,7 @@
 require_login();
 $sid = sid();
 $hasPkg = feature('packages');
-$canPkg = $hasPkg && can_edit_packages();
+$canPkg = $hasPkg && can_add_packages();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $phone = normalize_phone(post('phone'));
     $name = post('name');
@@ -20,10 +20,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         q('INSERT INTO customers (shop_id, name, phone, birthday, note) VALUES (?,?,?,?,?)',
             [$sid, $name, $phone, preg_match('/^\d{4}-\d{2}-\d{2}$/', $bd) ? $bd : null, post('note') ?: null]);
         $cid = (int)db()->lastInsertId();
-        if ($pkData) {
-            pkg_manual_add($sid, $cid, $pkData);
+        $oid = $pkData ? pkg_manual_add($sid, $cid, $pkData) : null;
+        flash('Đã thêm ' . $name . ($pkData ? ' kèm "' . $pkData['name'] . '"' : '') . ($oid ? '. Đây là hóa đơn để in / gửi cho khách' : '') . '.');
+        if ($oid) {
+            redirect(url('order', ['id' => $oid]));
         }
-        flash('Đã thêm ' . $name . ($pkData ? ' kèm "' . $pkData['name'] . '"' : '') . '.');
     }
     redirect(url('customers'));
 }
@@ -91,12 +92,12 @@ layout_start($cw);
   <label>Ngày sinh<input type="date" name="birthday"></label>
   <label>Ghi chú<input name="note"></label>
   <?php if ($canPkg): ?>
-  <h3><?= h($pw) ?> đã đăng ký <small class="muted">(không bắt buộc, dùng cho khách đã mua trước khi dùng app)</small></h3>
+  <h3>Đăng ký <?= h(mb_strtolower($pw)) ?> <small class="muted">(không bắt buộc)</small></h3>
   <?= pkg_form_fields($pkProducts, 'Chọn ' . mb_strtolower($pw)) ?>
   <?php endif; ?>
   <div><button class="btn">Thêm</button></div>
 </form>
-<?php if ($canPkg): ?><p class="muted small">Khách mua gói mới thì bán ở trang Bán hàng: app tự tạo <?= h(mb_strtolower($pw)) ?> và tính hạn khi thu tiền.</p><?php endif; ?>
+<?php if ($canPkg): ?><p class="muted small">Có giá và đã thu tiền (hoặc ghi nợ): app tạo hóa đơn, tính vào doanh thu, sổ thu chi, chốt ca. Thẻ cũ khách đã trả trước khi dùng app: chọn "Không tạo hóa đơn"<?= can_edit_packages() ? '' : ' (chỉ chủ tiệm)' ?>.</p><?php endif; ?>
 </details>
 <form class="filter"><input type="hidden" name="p" value="customers"><?php if ($f !== ''): ?><input type="hidden" name="f" value="<?= h($f) ?>"><?php endif; ?><input name="s" value="<?= h($s) ?>" placeholder="Tìm tên hoặc SĐT"><button class="btn small">Tìm</button></form>
 <?php if ($hasPkg): $tabs = ['' => 'Tất cả', 'ok' => 'Còn hạn', 'soon' => 'Sắp hết hạn', 'end' => 'Đã hết hạn', 'none' => 'Chưa có ' . mb_strtolower($pw)]; ?>
