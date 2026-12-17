@@ -5,7 +5,7 @@ date_default_timezone_set('Asia/Ho_Chi_Minh');
 mb_internal_encoding('UTF-8');
 
 define('APP_ROOT', dirname(__DIR__));
-define('APP_VERSION', '1.5.3');
+define('APP_VERSION', '1.6.0');
 // Ảnh tải lên: dung lượng tối đa và cạnh dài nhất sau khi thu nhỏ
 const IMG_MAX_BYTES = 3 * 1024 * 1024;
 const IMG_MAX_SIDE = 800;
@@ -405,6 +405,27 @@ function industry_type(string $industry): string
     return ['beauty' => 'salon', 'food' => 'restaurant', 'retail' => 'shop'][$g];
 }
 
+/** Nhóm món / dịch vụ của tiệm, theo thứ tự chủ tiệm sắp. */
+function shop_groups(int $shopId): array
+{
+    return q('SELECT g.id, g.name, g.sort_order, (SELECT COUNT(*) FROM products p WHERE p.shop_id = g.shop_id AND p.category = g.name AND p.active = 1) AS n
+              FROM product_groups g WHERE g.shop_id = ? ORDER BY g.sort_order, g.name', [$shopId])->fetchAll();
+}
+
+/** Tạo nhóm nếu chưa có (xếp cuối danh sách). Trả về tên đã chuẩn hóa. */
+function group_ensure(int $shopId, string $name): string
+{
+    $name = mb_substr(trim(preg_replace('/\s+/u', ' ', $name)), 0, 60);
+    if ($name !== '') {
+        $max = (int)q('SELECT COALESCE(MAX(sort_order), 0) FROM product_groups WHERE shop_id = ?', [$shopId])->fetchColumn();
+        q('INSERT IGNORE INTO product_groups (shop_id, name, sort_order) VALUES (?,?,?)', [$shopId, $name, $max + 1]);
+    }
+    return $name;
+}
+
+/** ORDER BY sản phẩm theo thứ tự nhóm chủ tiệm đã sắp (dùng với bảng products p). */
+const GROUP_ORDER_SQL = '(SELECT g.sort_order FROM product_groups g WHERE g.shop_id = p.shop_id AND g.name = p.category) IS NULL, (SELECT g.sort_order FROM product_groups g WHERE g.shop_id = p.shop_id AND g.name = p.category), p.category, p.name';
+
 /** Thêm danh mục mẫu theo ngành (bỏ qua mục đã có cùng tên). */
 function seed_samples(int $shopId, string $industry): int
 {
@@ -413,6 +434,7 @@ function seed_samples(int $shopId, string $industry): int
     $booking = !empty(INDUSTRIES[$industry]['booking']);
     foreach (INDUSTRIES[$industry]['samples'] as $row) {
         [$name, $cat, $price, $dur] = $row;
+        $cat = group_ensure($shopId, (string)$cat);
         $isService = $booking && ($row[4] ?? 1) ? 1 : 0;
         if (q('SELECT 1 FROM products WHERE shop_id = ? AND name = ?', [$shopId, $name])->fetch()) {
             continue;

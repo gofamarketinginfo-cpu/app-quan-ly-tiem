@@ -18,6 +18,60 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash($n ? "Đã thêm $n mục mẫu." : 'Các mục mẫu đã có sẵn.');
         redirect(url('products'));
     }
+    // ---- Nhóm do chủ tiệm tự tạo ----
+    $gid = (int)post('gid', 0);
+    $grp = $gid ? q('SELECT * FROM product_groups WHERE id = ? AND shop_id = ?', [$gid, $sid])->fetch() : null;
+    if ($action === 'group_add') {
+        $names = array_filter(array_map('trim', explode(',', (string)post('gname'))));
+        if (!$names) {
+            flash('Nhập tên nhóm.', 'err', 'gname');
+            redirect(url('products', ['groups' => 1]) . '#groups');
+        }
+        foreach ($names as $gn) {
+            group_ensure($sid, $gn);
+        }
+        log_activity('product', 'Thêm nhóm "' . implode('", "', $names) . '"');
+        flash(count($names) > 1 ? 'Đã thêm ' . count($names) . ' nhóm.' : 'Đã thêm nhóm "' . reset($names) . '".');
+        redirect(url('products', ['groups' => 1]) . '#groups');
+    }
+    if ($action === 'group_rename' && $grp) {
+        $new = mb_substr(trim(preg_replace('/\s+/u', ' ', (string)post('gname'))), 0, 60);
+        if ($new === '') {
+            flash('Tên nhóm không được để trống.', 'err');
+            redirect(url('products', ['groups' => 1]) . '#groups');
+        }
+        if ($new !== $grp['name']) {
+            $dup = q('SELECT id FROM product_groups WHERE shop_id = ? AND name = ? AND id <> ?', [$sid, $new, $gid])->fetchColumn();
+            if ($dup) {
+                q('DELETE FROM product_groups WHERE id = ?', [$gid]); // trùng tên nhóm khác -> gộp vào nhóm đó
+            } else {
+                q('UPDATE product_groups SET name = ? WHERE id = ?', [$new, $gid]);
+            }
+            q('UPDATE products SET category = ? WHERE shop_id = ? AND category = ?', [$new, $sid, $grp['name']]);
+            log_activity('product', 'Đổi tên nhóm "' . $grp['name'] . '" thành "' . $new . '"');
+            flash($dup ? 'Đã gộp nhóm "' . $grp['name'] . '" vào "' . $new . '".' : 'Đã đổi tên nhóm.');
+        }
+        redirect(url('products', ['groups' => 1]) . '#groups');
+    }
+    if (($action === 'group_up' || $action === 'group_down') && $grp) {
+        $ids = array_column(shop_groups($sid), 'id');
+        $i = array_search($gid, $ids);
+        $j = $action === 'group_up' ? $i - 1 : $i + 1;
+        if ($i !== false && isset($ids[$j])) {
+            [$ids[$i], $ids[$j]] = [$ids[$j], $ids[$i]];
+        }
+        foreach ($ids as $k => $x) {
+            q('UPDATE product_groups SET sort_order = ? WHERE id = ?', [$k + 1, $x]);
+        }
+        redirect(url('products', ['groups' => 1]) . '#groups');
+    }
+    if ($action === 'group_del' && $grp) {
+        q('UPDATE products SET category = \'\' WHERE shop_id = ? AND category = ?', [$sid, $grp['name']]);
+        q('DELETE FROM product_groups WHERE id = ?', [$gid]);
+        log_activity('product', 'Xóa nhóm "' . $grp['name'] . '"');
+        flash('Đã xóa nhóm "' . $grp['name'] . '". Các mục trong nhóm vẫn còn, chỉ chuyển sang "Chưa có nhóm".');
+        redirect(url('products', ['groups' => 1]) . '#groups');
+    }
     if ($action === 'autoimg') {
         $n = 0;
         foreach (q("SELECT id, name FROM products WHERE shop_id = ? AND (image IS NULL OR image = '')", [$sid])->fetchAll() as $p) {
@@ -62,7 +116,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $name = post('name');
     $price = (int)preg_replace('/\D/', '', (string)post('price'));
     $dur = feature('booking') ? max(0, min(600, (int)post('duration_min', 0))) : 0;
-    $cat = post('category');
+    $cat = post('category') === '_new' ? post('category_new') : post('category');
+    $cat = group_ensure($sid, (string)$cat);
     $desc = mb_substr(post('description'), 0, 250);
     $isMaterial = post('kind') === 'material' ? 1 : 0;
     $isService = !$isMaterial && feature('booking') && post('is_service') === '1' ? 1 : 0;
@@ -155,7 +210,7 @@ $edit = null;
 if (!empty($_GET['edit'])) {
     $edit = q('SELECT * FROM products WHERE id = ? AND shop_id = ?', [(int)$_GET['edit'], $sid])->fetch() ?: null;
 }
-$all = q('SELECT * FROM products WHERE shop_id = ? ORDER BY active DESC, category, name', [$sid])->fetchAll();
+$all = q('SELECT * FROM products p WHERE shop_id = ? ORDER BY active DESC, ' . GROUP_ORDER_SQL, [$sid])->fetchAll();
 $rows = array_values(array_filter($all, fn($r) => !$r['is_material']));
 $materials = array_values(array_filter($all, fn($r) => $r['is_material']));
 $recipe = $edit && !$edit['is_material'] ? q('SELECT r.id, r.qty, m.name, m.unit, m.cost FROM recipes r JOIN products m ON m.id = r.material_id WHERE r.product_id = ? AND r.shop_id = ? ORDER BY m.name', [$edit['id'], $sid])->fetchAll() : [];
@@ -168,6 +223,13 @@ $isSalon = $ind['booking'];
 $sample = $ind['samples'][0] ?? ['Áo thun', '', 100000, 0];
 $title = $ind['item'] === 'Món' ? 'Thực đơn' : $ind['item'];
 $myGroups = INDUSTRY_PRESET_GROUPS[industry_key($shop['industry'])] ?? array_keys(PRESET_GROUPS);
+$groups = shop_groups($sid);
+$groupNames = array_column($groups, 'name');
+$curCat = (string)($edit['category'] ?? '');
+if ($curCat !== '' && !in_array($curCat, $groupNames, true)) {
+    $groupNames[] = $curCat; // dữ liệu cũ chưa có trong danh sách nhóm
+}
+$suggest = array_values(array_filter($ind['categories'], fn($c) => !in_array($c, $groupNames, true)));
 $curImg = product_img($edit['image'] ?? null);
 $curPreset = str_starts_with((string)($edit['image'] ?? ''), 'preset:') ? substr($edit['image'], 7) : '';
 
@@ -195,8 +257,14 @@ layout_start($title);
   <label>Báo sắp hết khi còn<input name="min_stock" inputmode="decimal" value="<?= $edit ? h(qty_fmt($edit['min_stock'])) : '' ?>" placeholder="VD: 5"></label>
   <?php if (!$edit): ?><label>Tồn kho hiện có<input name="opening_stock" inputmode="decimal" placeholder="VD: 20"></label>
   <?php else: ?><div class="label-like">Tồn kho: <b><?= qty_fmt($edit['stock']) ?> <?= h((string)$edit['unit']) ?></b> · <a href="<?= url('stock', ['tab' => 'in', 'pid' => $edit['id']]) ?>">Nhập hàng</a> · <a href="<?= url('stock', ['tab' => 'check', 'pid' => $edit['id']]) ?>">Kiểm kho</a></div><?php endif; ?>
-  <label>Nhóm<input name="category" value="<?= h($edit['category'] ?? '') ?>" list="cats" placeholder="VD: <?= h($ind['categories'][0]) ?>"></label>
-  <datalist id="cats"><?php foreach ($ind['categories'] as $c): ?><option value="<?= h($c) ?>"><?php endforeach; ?></datalist>
+  <label>Nhóm
+    <select name="category" id="catsel">
+      <option value="">Chưa có nhóm</option>
+      <?php foreach ($groupNames as $gn): ?><option value="<?= h($gn) ?>" <?= $curCat === $gn ? 'selected' : '' ?>><?= h($gn) ?></option><?php endforeach; ?>
+      <option value="_new" <?= !$groupNames && !$edit ? 'selected' : '' ?>>+ Tạo nhóm mới...</option>
+    </select>
+    <input name="category_new" id="catnew" maxlength="60" placeholder="Tên nhóm mới, VD: <?= h($ind['categories'][0] ?? 'Đồ uống') ?>"<?= !$groupNames && !$edit ? '' : ' hidden' ?>>
+  </label>
   <?php if ($isSalon): ?>
   <label class="sellonly">Thời gian (phút)<input name="duration_min" type="number" min="0" value="<?= h($edit['duration_min'] ?? 30) ?>"></label>
   <label class="sellonly">Cách bán
@@ -291,6 +359,8 @@ layout_start($title);
   kind.onchange = toggleKind; toggleKind();
   var ispkg = document.getElementById('ispkg');
   if (ispkg) ispkg.onchange = function () { document.getElementById('pkgfields').hidden = !ispkg.checked; };
+  var catsel = document.getElementById('catsel'), catnew = document.getElementById('catnew');
+  catsel.onchange = function () { catnew.hidden = catsel.value !== '_new'; if (!catnew.hidden) catnew.focus(); };
   document.getElementById('scanbc').onclick = function () { qlqScan(function (c) { document.getElementById('barcode').value = c; }); };
   document.getElementById('barcode').addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
 })();
@@ -330,6 +400,33 @@ layout_start($title);
 <form method="post" class="inline"><?= csrf_field() ?><button class="btn small alt" name="action" value="autoimg">🖼️ Tự gắn ảnh có sẵn cho <?= $noImg ?> mục chưa có ảnh</button></form>
 <?php endif; ?>
 </div>
+<details class="card groups" id="groups" <?= !$groups || isset($_GET['groups']) ? 'open' : '' ?>><summary>Nhóm <?= h(mb_strtolower($ind['item'])) ?> <small class="muted">(<?= count($groups) ?> nhóm · tự đặt tên, sắp thứ tự)</small></summary>
+  <p class="muted">Nhóm giúp khách và nhân viên tìm <?= h(mb_strtolower($ind['item'])) ?> nhanh hơn. Thứ tự nhóm ở đây cũng là thứ tự hiện trên <?= $ind['group'] === 'food' ? 'thực đơn QR, ' : '' ?>màn hình bán hàng<?= $isSalon ? ' và trang đặt lịch' : '' ?>.</p>
+  <?php if ($groups): ?>
+  <div class="glist">
+    <?php foreach ($groups as $gi => $g): ?>
+    <div class="grow">
+      <form method="post" class="grename"><?= csrf_field() ?><input type="hidden" name="gid" value="<?= $g['id'] ?>"><input name="gname" value="<?= h($g['name']) ?>" maxlength="60" required aria-label="Tên nhóm"><button class="btn small alt" name="action" value="group_rename">Lưu tên</button></form>
+      <span class="gn muted"><?= (int)$g['n'] ?> mục</span>
+      <form method="post" class="inline gmove"><?= csrf_field() ?><input type="hidden" name="gid" value="<?= $g['id'] ?>">
+        <button class="btn small alt" name="action" value="group_up" title="Lên trên" aria-label="Lên trên" <?= $gi === 0 ? 'disabled' : '' ?>>↑</button>
+        <button class="btn small alt" name="action" value="group_down" title="Xuống dưới" aria-label="Xuống dưới" <?= $gi === count($groups) - 1 ? 'disabled' : '' ?>>↓</button></form>
+      <form method="post" class="inline" onsubmit="return confirm('Xóa nhóm &quot;<?= h(addslashes($g['name'])) ?>&quot;?<?= $g['n'] ? '\n' . (int)$g['n'] . ' mục trong nhóm vẫn giữ nguyên, chỉ chuyển sang Chưa có nhóm.' : '' ?>')"><?= csrf_field() ?><input type="hidden" name="gid" value="<?= $g['id'] ?>"><button class="link danger-text" name="action" value="group_del">Xóa</button></form>
+    </div>
+    <?php endforeach; ?>
+  </div>
+  <?php else: ?>
+  <p>Tiệm chưa có nhóm nào. Tạo nhóm đầu tiên bên dưới.</p>
+  <?php endif; ?>
+  <form method="post" class="addline"><?= csrf_field() ?><input type="hidden" name="action" value="group_add">
+    <input name="gname" id="gname" maxlength="200" placeholder="Tên nhóm mới, VD: <?= h($ind['categories'][0] ?? 'Đồ uống') ?>" required>
+    <button class="btn small">+ Thêm nhóm</button></form>
+  <?php if ($suggest): ?>
+  <div class="gsuggest"><small class="muted">Gợi ý (bấm để thêm nhanh, không bắt buộc):</small>
+    <div class="chips"><?php foreach ($suggest as $sg): ?><form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="action" value="group_add"><button class="chip" name="gname" value="<?= h($sg) ?>">+ <?= h($sg) ?></button></form><?php endforeach; ?></div>
+  </div>
+  <?php endif; ?>
+</details>
 <?php endif; ?>
 
 <table class="tbl">
