@@ -25,10 +25,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $n = 0;
         $sum = 0;
         $supplier = mb_substr(post('supplier'), 0, 100);
+        $limit = limit_of('products');
+        $count = (int)q('SELECT COUNT(*) FROM products WHERE shop_id = ?', [$sid])->fetchColumn();
+        $created = [];
         db()->beginTransaction();
         foreach (is_array($lines) ? $lines : [] as $l) {
-            $p = q('SELECT id, name, cost, stock, track_stock FROM products WHERE id = ? AND shop_id = ?', [(int)($l['id'] ?? 0), $sid])->fetch();
             $qty = qty_parse($l['qty'] ?? 0);
+            $pid = (int)($l['id'] ?? 0);
+            if (!$pid && $qty > 0) {
+                // Mặt hàng mới gõ ngay trong phiếu nhập: dùng lại nếu đã có cùng tên, chưa có thì tạo.
+                $name = mb_substr(trim(preg_replace('/\s+/u', ' ', (string)($l['n'] ?? ''))), 0, 100);
+                if ($name === '') {
+                    continue;
+                }
+                $pid = (int)q('SELECT id FROM products WHERE shop_id = ? AND name = ? ORDER BY active DESC, id LIMIT 1', [$sid, $name])->fetchColumn();
+                if ($pid) {
+                    q('UPDATE products SET active = 1 WHERE id = ?', [$pid]);
+                } else {
+                    if ($count >= $limit) {
+                        db()->rollBack();
+                        flash(upgrade_note($limit . ' dịch vụ/món'), 'err');
+                        redirect(url('stock', ['tab' => 'in']));
+                    }
+                    $isMat = ($l['kind'] ?? '') === 'sell' ? 0 : 1;
+                    $price = $isMat ? 0 : (int)preg_replace('/\D/', '', (string)($l['price'] ?? ''));
+                    $unit = mb_substr(trim((string)($l['u'] ?? '')), 0, 20) ?: null;
+                    q('INSERT INTO products (shop_id, name, price, is_service, unit, cost, track_stock, is_material, image) VALUES (?,?,?,0,?,0,1,?,?)',
+                        [$sid, $name, $price, $unit, $isMat, $isMat ? null : guess_preset($name, $shop['industry'])]);
+                    $pid = (int)db()->lastInsertId();
+                    $count++;
+                    $created[] = $name;
+                }
+            }
+            $p = q('SELECT id, name, cost, stock, track_stock FROM products WHERE id = ? AND shop_id = ?', [$pid, $sid])->fetch();
             if (!$p || $qty <= 0) {
                 continue;
             }
@@ -52,11 +81,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('Chưa có mặt hàng nào để nhập.', 'err');
             redirect(url('stock', ['tab' => 'in']));
         }
+        foreach ($created as $c) {
+            log_activity('product', 'Thêm "' . $c . '" khi nhập hàng');
+        }
         log_activity('stock', 'Nhập ' . $n . ' mặt hàng' . ($sum ? ', tổng ' . money($sum) : '') . ($supplier ? ' từ ' . $supplier : ''));
         if ($sum > 0 && post('to_cashbook') === '1') {
             cash_add($sid, 'out', 'Nhập hàng', $sum, post('method'), 'Nhập ' . $n . ' mặt hàng' . ($supplier ? ' · ' . $supplier : ''));
         }
-        flash('Đã nhập ' . $n . ' mặt hàng vào kho' . ($sum ? ' (' . money($sum) . ')' : '') . '.');
+        flash('Đã nhập ' . $n . ' mặt hàng vào kho' . ($sum ? ' (' . money($sum) . ')' : '') . '.'
+            . ($created ? ' Đã tạo mặt hàng mới: ' . implode(', ', $created) . '.' : ''));
         redirect(url('stock'));
     }
     if ($a === 'check') {
@@ -155,13 +188,14 @@ document.getElementById('q').addEventListener('input', function () {
 });
 </script>
 
-<?php elseif ($tab === 'in'): ?>
+<?php elseif ($tab === 'in'):
+$defKind = industry($shop)['group'] === 'retail' ? 'sell' : 'mat'; ?>
 <form method="post" class="card" id="inform"><?= csrf_field() ?><input type="hidden" name="action" value="in"><input type="hidden" name="lines" id="lines">
-  <div class="searchbar"><input id="pick" list="plist" placeholder="Gõ tên hoặc quét mã vạch để thêm..." autocomplete="off">
+  <div class="searchbar"><div class="pickwrap"><input id="pick" placeholder="Gõ tên (không dấu cũng được) hoặc quét mã vạch..." autocomplete="off" role="combobox" aria-expanded="false">
+    <div class="picklist" id="picklist" hidden></div></div>
     <button type="button" class="btn alt scanbtn" id="scan">📷 Quét</button></div>
-  <datalist id="plist"><?php foreach ($items as $p): ?><option value="<?= h($p['name']) ?>"><?php endforeach; ?></datalist>
   <table class="tbl" id="intbl"><tr><th>Mặt hàng</th><th class="r">Số lượng</th><th class="r">Giá nhập / đơn vị</th><th>Hạn dùng</th><th class="r">Thành tiền</th><th></th></tr></table>
-  <p class="muted" id="empty">Chưa có mặt hàng. Gõ tên hoặc quét mã vạch ở trên.</p>
+  <p class="muted" id="empty">Chưa có mặt hàng. Gõ tên hoặc quét mã vạch ở trên. Hàng chưa có trong danh mục thì gõ tên rồi chọn <b>+ Tạo mặt hàng mới</b>.</p>
   <div class="sum big"><span>Tổng tiền nhập</span><b id="insum">0 đ</b></div>
   <div class="grid">
     <label>Nhà cung cấp / ghi chú<input name="supplier" placeholder="VD: Đại lý Minh Phát"></label>
@@ -169,23 +203,36 @@ document.getElementById('q').addEventListener('input', function () {
     <label class="check wide"><input type="checkbox" name="to_cashbook" value="1" checked> Ghi khoản chi "Nhập hàng" vào sổ thu chi</label>
   </div>
   <button class="btn full">Lưu phiếu nhập</button>
-  <p class="muted">Không có trong danh sách? <a href="<?= url('products') ?>">Thêm mặt hàng mới</a> trước (có ô mã vạch, giá vốn).</p>
+  <p class="muted">Cần thêm mã vạch, ảnh, nhóm cho mặt hàng? Sửa sau ở trang <a href="<?= url('products') ?>"><?= h($ind['item']) ?></a>.</p>
 </form>
 <script src="assets/scan.js?v=<?= APP_VERSION ?>"></script>
 <script>
 (function () {
-  var P = <?= json_encode(array_map(fn($p) => ['id' => (int)$p['id'], 'n' => $p['name'], 'c' => (string)$p['barcode'], 'u' => (string)$p['unit'], 'cost' => (int)$p['cost']], $items), JSON_UNESCAPED_UNICODE) ?>;
-  var rows = [], tbl = document.getElementById('intbl'), pick = document.getElementById('pick');
+  var P = <?= json_encode(array_map(fn($p) => ['id' => (int)$p['id'], 'n' => $p['name'], 'c' => (string)$p['barcode'], 'u' => (string)$p['unit'], 'cost' => (int)$p['cost'], 'st' => $p['track_stock'] ? qty_fmt($p['stock']) : ''], $items), JSON_UNESCAPED_UNICODE) ?>;
+  var MAT = <?= json_encode(material_word(), JSON_UNESCAPED_UNICODE) ?>, DEFKIND = '<?= $defKind ?>';
+  var rows = [], tbl = document.getElementById('intbl'), pick = document.getElementById('pick'), list = document.getElementById('picklist'), hits = [], cur = -1;
   var fmt = function (n) { return Math.round(n).toLocaleString('vi-VN') + ' đ'; };
   var esc = function (s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; };
   var num = function (v) { v = String(v || '').replace(/\s/g, '').replace(',', '.'); return parseFloat(v) || 0; };
+  // Bỏ dấu để "bo" tìm ra "Bơ", "Bò"; chuẩn hóa NFC/NFD (bộ gõ Unikey, điện thoại khác nhau).
+  var fold = function (s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/\s+/g, ' ').trim(); };
+  var same = function (a, b) { return String(a).normalize('NFC').toLowerCase().trim() === String(b).normalize('NFC').toLowerCase().trim(); };
+  P.forEach(function (p) { p.f = fold(p.n); });
   function render() {
     tbl.querySelectorAll('tr.l').forEach(function (r) { r.remove(); });
     var sum = 0;
     rows.forEach(function (r, i) {
       var tr = document.createElement('tr'); tr.className = 'l';
       var t = num(r.qty) * (parseInt(String(r.cost).replace(/\D/g, ''), 10) || 0); sum += t;
-      tr.innerHTML = '<td>' + esc(r.n) + (r.u ? ' <small class="muted">(' + esc(r.u) + ')</small>' : '') + '</td>' +
+      var name = esc(r.n) + (r.u ? ' <small class="muted">(' + esc(r.u) + ')</small>' : '');
+      if (!r.id) {
+        name = '<b>' + esc(r.n) + '</b> <span class="tag pending">Mới</span><div class="newp">' +
+          '<input class="mini" data-i="' + i + '" data-k="u" placeholder="Đơn vị: kg, hộp..." value="' + esc(r.u) + '">' +
+          '<select data-i="' + i + '" data-k="kind"><option value="mat"' + (r.kind === 'mat' ? ' selected' : '') + '>' + esc(MAT) + ' (không bán)</option>' +
+          '<option value="sell"' + (r.kind === 'sell' ? ' selected' : '') + '>Hàng bán cho khách</option></select>' +
+          (r.kind === 'sell' ? '<input class="mid" data-i="' + i + '" data-k="price" inputmode="numeric" placeholder="Giá bán" value="' + esc(r.price) + '">' : '') + '</div>';
+      }
+      tr.innerHTML = '<td>' + name + '</td>' +
         '<td class="r"><input class="mini" data-i="' + i + '" data-k="qty" inputmode="decimal" value="' + esc(r.qty) + '"></td>' +
         '<td class="r"><input class="mid" data-i="' + i + '" data-k="cost" inputmode="numeric" value="' + esc(r.cost) + '"></td>' +
         '<td><input type="date" data-i="' + i + '" data-k="exp" value="' + esc(r.exp) + '"></td>' +
@@ -197,25 +244,72 @@ document.getElementById('q').addEventListener('input', function () {
     document.getElementById('lines').value = JSON.stringify(rows);
   }
   function addP(p) {
-    var ex = rows.filter(function (r) { return r.id === p.id; })[0];
-    if (ex) ex.qty = String(num(ex.qty) + 1); else rows.push({id: p.id, n: p.n, u: p.u, qty: '1', cost: p.cost ? String(p.cost) : '', exp: ''});
+    var ex = rows.filter(function (r) { return p.id ? r.id === p.id : (!r.id && same(r.n, p.n)); })[0];
+    if (ex) ex.qty = String(num(ex.qty) + 1);
+    else rows.push(p.id ? {id: p.id, n: p.n, u: p.u, qty: '1', cost: p.cost ? String(p.cost) : '', exp: ''}
+                        : {id: 0, n: p.n, u: '', kind: DEFKIND, price: '', qty: '1', cost: '', exp: ''});
     render();
+    var inp = tbl.querySelector('tr.l:last-child input[data-k="' + (p.id ? 'qty' : 'u') + '"]');
+    if (!ex && inp) inp.focus();
   }
-  function find(v) {
-    v = String(v).trim(); if (!v) return null;
-    return P.filter(function (p) { return p.c === v; })[0] || P.filter(function (p) { return p.n.toLowerCase() === v.toLowerCase(); })[0] || null;
+  function choose(h) { pick.value = ''; close(); addP(h); }
+  function close() { list.hidden = true; pick.setAttribute('aria-expanded', 'false'); hits = []; cur = -1; }
+  function show() {
+    var raw = pick.value.trim(), v = fold(raw);
+    if (!v) { close(); return; }
+    var byCode = P.filter(function (p) { return p.c && p.c === raw; });
+    var first = [], word = [], has = [];
+    P.forEach(function (p) {
+      if (byCode.indexOf(p) >= 0) return;
+      var k = p.f.indexOf(v);
+      if (k === 0) first.push(p); else if (k > 0 && p.f.indexOf(' ' + v) >= 0) word.push(p); else if (k > 0) has.push(p);
+    });
+    hits = byCode.concat(first, word, has).slice(0, 8);
+    if (!P.some(function (p) { return same(p.n, raw); })) hits.push({id: 0, n: raw.replace(/\s+/g, ' ')});
+    // Enter chọn sẵn: mục bắt đầu đúng như chữ đã gõ (gõ có dấu thì phải đúng dấu: "bơ" không chọn nhầm "Bò kho"), không có thì "Tạo mới".
+    var lc = function (s) { return String(s).normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim(); }, typed = lc(raw), plain = typed === v;
+    cur = -1;
+    hits.some(function (h, i) { if (h.id && (plain ? h.f : lc(h.n)).indexOf(typed) === 0) { cur = i; return true; } return false; });
+    if (cur < 0) cur = hits.length - 1;
+    list.innerHTML = hits.map(function (h, i) {
+      return '<div class="opt' + (i === cur ? ' on' : '') + (h.id ? '' : ' new') + '" data-h="' + i + '">' +
+        (h.id ? esc(h.n) + (h.u ? ' <small class="muted">(' + esc(h.u) + ')</small>' : '') + (h.st !== '' ? ' <small class="muted">· còn ' + esc(h.st) + '</small>' : '')
+              : '+ Tạo mặt hàng mới “<b>' + esc(h.n) + '</b>”') + '</div>';
+    }).join('');
+    list.hidden = false; pick.setAttribute('aria-expanded', 'true');
   }
-  pick.addEventListener('change', function () { var p = find(pick.value); if (p) { addP(p); pick.value = ''; } });
+  pick.addEventListener('input', show);
+  pick.addEventListener('focus', function () { if (pick.value.trim()) show(); });
+  pick.addEventListener('blur', function () { setTimeout(close, 150); });
   pick.addEventListener('keydown', function (e) {
-    if (e.key !== 'Enter') return; e.preventDefault();
-    var p = find(pick.value); if (p) { addP(p); pick.value = ''; } else if (pick.value.trim()) alert('Không tìm thấy "' + pick.value + '". Thêm mặt hàng mới ở trang danh mục trước.');
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (list.hidden || !hits.length) return; e.preventDefault();
+      cur = (cur + (e.key === 'ArrowDown' ? 1 : hits.length - 1)) % hits.length;
+      list.querySelectorAll('.opt').forEach(function (o, i) { o.classList.toggle('on', i === cur); });
+    } else if (e.key === 'Escape') { close(); }
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (!pick.value.trim()) return;
+      if (list.hidden) show();
+      var exact = P.filter(function (p) { return (p.c && p.c === pick.value.trim()) || same(p.n, pick.value); })[0];
+      if (exact) choose(exact); else if (hits[cur]) choose(hits[cur]); else if (hits.length) choose(hits[hits.length - 1]);
+    }
   });
+  list.addEventListener('mousedown', function (e) { e.preventDefault(); });
+  list.addEventListener('click', function (e) { var o = e.target.closest('.opt'); if (o) choose(hits[+o.dataset.h]); });
   tbl.addEventListener('change', function (e) { var t = e.target; if (t.dataset.k) { rows[t.dataset.i][t.dataset.k] = t.value; render(); } });
   tbl.addEventListener('click', function (e) { if (e.target.dataset.del !== undefined) { rows.splice(+e.target.dataset.del, 1); render(); } });
   document.getElementById('scan').onclick = function () {
-    qlqScan(function (c) { var p = find(c); if (p) addP(p); else alert('Chưa có mặt hàng mã ' + c + '. Thêm ở trang danh mục trước.'); return false; });
+    qlqScan(function (c) {
+      var p = P.filter(function (x) { return x.c === c; })[0];
+      if (p) addP(p); else alert('Chưa có mặt hàng mã ' + c + '. Gõ tên để tạo mặt hàng mới, rồi thêm mã vạch ở trang danh mục.');
+      return false;
+    });
   };
-  document.getElementById('inform').addEventListener('submit', function (e) { if (!rows.length) { e.preventDefault(); alert('Chưa có mặt hàng nào.'); } });
+  document.getElementById('inform').addEventListener('submit', function (e) {
+    if (!rows.length) { e.preventDefault(); alert('Chưa có mặt hàng nào. Gõ tên mặt hàng ở ô trên cùng.'); return; }
+    document.getElementById('lines').value = JSON.stringify(rows);
+  });
   <?php if ($pre): ?>P.forEach(function (p) { if (p.id === <?= $pre ?>) addP(p); });<?php endif; ?>
   render();
 })();
