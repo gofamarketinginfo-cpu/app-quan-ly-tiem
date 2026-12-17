@@ -219,42 +219,9 @@ function layout_start(string $title, bool $nav = true): void
     shell_start('<a class="brand" href="' . url('dashboard') . '"><span class="brand-ico">' . $ind['icon'] . '</span><b>' . h($shop['name']) . '</b></a>',
         $sub, $items, $bottom, $u['name'], url('logout'), $items[$active][0] ?? $userMenu[$active][0] ?? $title, false,
         $userMenu, (is_support_mode() ? 'Quản trị hỗ trợ' : ($u['role'] === 'owner' ? 'Chủ tiệm' : 'Nhân viên')) . ' · ' . $shop['name']);
-    if (!empty($ind['qr']) && !is_support_mode()): ?>
-<script>
-(function () {
-  var ctx = null, KEY = 'qlq_last_<?= (int)$shop['id'] ?>';
-  window.qlqUnlockSound = function () { try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); ctx.resume(); } catch (e) {} };
-  document.addEventListener('click', window.qlqUnlockSound, {once: true});
-  window.qlqBeep = function () { beep(); };
-  function beep() {
-    if (!ctx) return;
-    [0, 0.25, 0.5].forEach(function (t) {
-      var o = ctx.createOscillator(), g = ctx.createGain();
-      o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
-      g.gain.setValueAtTime(0.3, ctx.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.2);
-      o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.2);
-    });
-  }
-  function poll() {
-    fetch('index.php?p=live&json=1', {credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (d) {
-      document.querySelectorAll('[data-live-badge]').forEach(function (b) { b.hidden = !d.new; b.textContent = d.new; });
-      document.title = (d.new ? '(' + d.new + ') ' : '') + document.title.replace(/^\(\d+\) /, '');
-      var last = parseInt(localStorage.getItem(KEY) || '0', 10);
-      if (d.last > last) {
-        localStorage.setItem(KEY, d.last);
-        if (last > 0 && d.new > 0) {
-          beep();
-          if ('Notification' in window && Notification.permission === 'granted') {
-            new Notification('Có đơn gọi mới', {body: d.new + ' món/dịch vụ đang chờ', icon: 'assets/icon-192.png'});
-          }
-          if (window.qlqOnNew) window.qlqOnNew();
-        }
-      }
-    }).catch(function () {});
-  }
-  poll(); setInterval(poll, 10000);
-})();
-</script>
+    if ((!empty($ind['qr']) || has_kitchen($shop)) && !is_support_mode()): ?>
+<script id="qlq-alerts" data-shop="<?= (int)$shop['id'] ?>" data-qr="<?= !empty($ind['qr']) ? 1 : 0 ?>" data-kitchen="<?= has_kitchen($shop) ? 1 : 0 ?>" data-page="<?= h($active) ?>"></script>
+<script src="assets/alerts.js?v=<?= APP_VERSION ?>" defer></script>
 <?php endif; ?>
 <?php elseif (!$nav): ?>
 <div class="auth-brand"><a href="index.php"><span class="logo-mark">Q</span><?= h(brand()) ?></a></div>
