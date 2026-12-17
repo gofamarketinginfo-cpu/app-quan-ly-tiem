@@ -25,7 +25,7 @@ $orders = q(
     "SELECT o.*, c.name cname, c.phone cphone,
         (SELECT COUNT(*) FROM order_items WHERE order_id = o.id AND is_new = 1) newcount
      FROM orders o LEFT JOIN customers c ON c.id = o.customer_id
-     WHERE o.shop_id = ? AND o.status = 'unpaid' AND o.created_at >= NOW() - INTERVAL 24 HOUR
+     WHERE o.shop_id = ? AND o.status = 'unpaid'
      ORDER BY newcount > 0 DESC, COALESCE(o.updated_at, o.created_at) DESC",
     [$sid]
 )->fetchAll();

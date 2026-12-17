@@ -203,10 +203,7 @@ if (is_array($oldItems)) {
 $ind = industry();
 $tableCount = (int)current_shop()['table_count'];
 $seats = uses_seats() && $tableCount > 0;
-$busyTables = $seats ? q(
-    "SELECT table_no FROM orders WHERE shop_id = ? AND status = 'unpaid' AND table_no IS NOT NULL AND created_at >= NOW() - INTERVAL 1 DAY",
-    [$sid]
-)->fetchAll(PDO::FETCH_COLUMN) : [];
+$busyTables = $seats ? array_column(open_table_orders($sid), 'table_no') : [];
 $preTable = (string)($_GET['table'] ?? '');
 layout_start('Bán hàng');
 ?>

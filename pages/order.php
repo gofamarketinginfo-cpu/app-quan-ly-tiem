@@ -222,7 +222,7 @@ layout_start('Hóa đơn ' . $o['code']);
     <?php if ($o['note']): ?><p class="note">📝 <?= h($o['note']) ?></p><?php endif; ?>
     <?php foreach ($items as $it): ?>
       <div class="line <?= $it['is_new'] ? 'newline' : '' ?>">
-        <span><?= $it['is_new'] ? '🆕 ' : '' ?><?= h($it['name']) ?><?= $it['prep'] === 'wait' ? ' <span class="tag pending">đang làm</span>' : ($it['prep'] === 'done' ? ' <span class="tag done">đã ra</span>' : '') ?><br><small class="muted"><?= money($it['price']) ?><?= $it['note'] ? ' · 📝 ' . h($it['note']) : '' ?></small></span>
+        <span><?= $it['is_new'] ? '🆕 ' : '' ?><?= h($it['name']) ?><?= $it['prep'] === 'wait' ? ' <span class="tag pending">đang làm</span>' : ($it['prep'] === 'done' ? ' <span class="tag done">đã ra</span>' : ($it['station'] === 'none' && $it['prep'] === 'none' ? ' <span class="tag">lấy sẵn</span>' : '')) ?><br><small class="muted"><?= money($it['price']) ?><?= $it['note'] ? ' · 📝 ' . h($it['note']) : '' ?></small></span>
         <form method="post" class="qty"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="item" value="<?= $it['id'] ?>">
           <button name="action" value="dec"<?= can_remove_items() ? '' : ' disabled title="Chủ tiệm đã tắt quyền bớt món"' ?>>−</button><?= (int)$it['qty'] ?><button name="action" value="inc">+</button></form>
         <b><?= money($it['amount']) ?></b>
@@ -234,7 +234,7 @@ layout_start('Hóa đơn ' . $o['code']);
       <input type="number" name="qty" value="1" min="1" max="99" class="mini">
       <button class="btn small">+ Thêm</button></form>
     <?php if (uses_seats() && $shop['table_count'] > 0):
-        $busy = q("SELECT table_no FROM orders WHERE shop_id = ? AND status = 'unpaid' AND table_no IS NOT NULL AND id <> ? AND created_at >= NOW() - INTERVAL 12 HOUR", [$sid, $id])->fetchAll(PDO::FETCH_COLUMN);
+        $busy = array_column(open_table_orders($sid, $id), 'table_no');
         $sw = mb_strtolower(seat_word()); ?>
     <form method="post" class="addline"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="action" value="table">
       <select name="table_no"><option value="">Không chọn <?= $sw ?></option>

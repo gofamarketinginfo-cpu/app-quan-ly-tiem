@@ -3,7 +3,7 @@
  * Nâng cấp database. Chạy nhiều lần vẫn an toàn, không xóa dữ liệu.
  * schema.sql = cấu trúc bản 0.1.0; các bước dưới đây nâng lên bản mới nhất.
  */
-const SCHEMA_VERSION = 13;
+const SCHEMA_VERSION = 14;
 
 function mig_column_exists(PDO $pdo, string $table, string $col): bool
 {
@@ -413,6 +413,16 @@ function run_migrations(PDO $pdo): array
             $pdo->exec('ALTER TABLE shops ADD shift_enabled TINYINT(1) NOT NULL DEFAULT 1');
         }
         $done[] = 'Nâng database lên phiên bản 13 (bật / tắt Chốt ca).';
+    }
+
+    if ($ver < 14) {
+        // Quán cà phê: bánh mẫu trước đây đặt "lấy sẵn" nên pha chế không thấy khi khách gọi thêm -> chuyển về pha chế
+        $pdo->exec("UPDATE products p JOIN shops s ON s.id = p.shop_id SET p.station = 'bar'
+                    WHERE s.industry = 'cafe' AND p.station = 'none' AND (p.name = 'Bánh ngọt' OR p.category = 'Bánh')");
+        if (!(int)$pdo->query("SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND INDEX_NAME = 'idx_open_table'")->fetchColumn()) {
+            $pdo->exec('ALTER TABLE orders ADD KEY idx_open_table (shop_id, status, table_no)');
+        }
+        $done[] = 'Nâng database lên phiên bản 14 (bánh ở quán cà phê báo pha chế, bàn có khách đến khi thanh toán).';
     }
 
     $pdo->prepare("REPLACE INTO settings (k, v) VALUES ('schema_version', ?)")->execute([(string)SCHEMA_VERSION]);

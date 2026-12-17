@@ -5,7 +5,7 @@ date_default_timezone_set('Asia/Ho_Chi_Minh');
 mb_internal_encoding('UTF-8');
 
 define('APP_ROOT', dirname(__DIR__));
-define('APP_VERSION', '1.5.2');
+define('APP_VERSION', '1.5.3');
 // Ảnh tải lên: dung lượng tối đa và cạnh dài nhất sau khi thu nhỏ
 const IMG_MAX_BYTES = 3 * 1024 * 1024;
 const IMG_MAX_SIDE = 800;
@@ -737,16 +737,28 @@ function recalc_order(int $oid): void
         [$sub, $sub, $sub, $sub, $oid]);
 }
 
-/** Đơn chưa thanh toán đang mở của một bàn (trong 12 giờ). */
+/**
+ * Đơn chưa thanh toán đang mở của một bàn.
+ * Bàn có khách cho tới khi hóa đơn được thu tiền, ghi nợ, hủy hoặc chuyển / gộp sang bàn khác (không tự trống theo giờ).
+ */
 function open_order_for_table(int $sid, string $table): ?array
 {
     if ($table === '') {
         return null;
     }
     return q(
-        "SELECT * FROM orders WHERE shop_id = ? AND table_no = ? AND status = 'unpaid' AND created_at >= NOW() - INTERVAL 12 HOUR ORDER BY id DESC LIMIT 1",
+        "SELECT * FROM orders WHERE shop_id = ? AND table_no = ? AND status = 'unpaid' ORDER BY id DESC LIMIT 1",
         [$sid, $table]
     )->fetch() ?: null;
+}
+
+/** Các hóa đơn đang mở có gắn bàn (bàn đang có khách). */
+function open_table_orders(int $sid, int $exceptId = 0): array
+{
+    return q(
+        "SELECT id, table_no, total, created_at FROM orders WHERE shop_id = ? AND status = 'unpaid' AND table_no IS NOT NULL AND id <> ? ORDER BY created_at",
+        [$sid, $exceptId]
+    )->fetchAll();
 }
 
 /**

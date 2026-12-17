@@ -337,7 +337,7 @@ layout_start($title);
   <?php foreach ($rows as $r): ?>
   <tr class="<?= $r['active'] ? '' : 'off' ?>">
     <td class="imgcell"><?= product_thumb($r) ?></td>
-    <td><?= h($r['name']) ?><?= $isSalon && $r['is_service'] ? ' <span class="tag">đặt lịch</span>' : '' ?><?= is_package($r) ? ' <span class="tag pkg">' . h(pkg_desc($r)) . '</span>' : '' ?><?php if ($r['description']): ?><br><small class="muted"><?= h($r['description']) ?></small><?php endif; ?></td>
+    <td><?= h($r['name']) ?><?= $isSalon && $r['is_service'] ? ' <span class="tag">đặt lịch</span>' : '' ?><?= is_package($r) ? ' <span class="tag pkg">' . h(pkg_desc($r)) . '</span>' : '' ?><?= has_kitchen() && !$r['is_material'] ? ' <span class="tag' . ($r['station'] === 'none' ? ' pending' : '') . '">' . ($r['station'] === 'bar' ? '🥤 Pha chế' : ($r['station'] === 'none' ? 'Lấy sẵn' : '🍳 Bếp')) . '</span>' : '' ?><?php if ($r['description']): ?><br><small class="muted"><?= h($r['description']) ?></small><?php endif; ?></td>
     <td><?= h($r['category']) ?></td>
     <td class="r"><?= money($r['price']) ?></td>
     <td class="r"><?= stock_cell($r) ?></td>

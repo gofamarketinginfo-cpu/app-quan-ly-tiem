@@ -4,7 +4,7 @@
  * (phiếu bếp), chuyển / gộp / tách bàn.
  */
 
-const STATIONS = ['kitchen' => 'Bếp', 'bar' => 'Pha chế', 'none' => 'Không cần làm (lấy sẵn)'];
+const STATIONS = ['kitchen' => 'Bếp', 'bar' => 'Pha chế', 'none' => 'Lấy sẵn (không báo bếp / pha chế)'];
 
 function has_kitchen(?array $shop = null): bool
 {
@@ -120,7 +120,7 @@ function kitchen_queue(int $oid): void
 /** Hóa đơn đang mở khác của bàn (để gộp). */
 function other_open_order(int $sid, string $table, int $exceptId): ?array
 {
-    return q("SELECT * FROM orders WHERE shop_id = ? AND table_no = ? AND status = 'unpaid' AND id <> ? AND created_at >= NOW() - INTERVAL 12 HOUR ORDER BY id DESC LIMIT 1",
+    return q("SELECT * FROM orders WHERE shop_id = ? AND table_no = ? AND status = 'unpaid' AND id <> ? ORDER BY id DESC LIMIT 1",
         [$sid, $table, $exceptId])->fetch() ?: null;
 }
 
