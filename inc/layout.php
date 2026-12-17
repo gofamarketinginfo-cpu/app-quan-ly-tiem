@@ -144,7 +144,8 @@ function layout_start(string $title, bool $nav = true): void
 <?php if ($withShell):
     $ind = industry($shop);
     $defs = ['dashboard' => ['Tổng quan', 'home']];
-    if (!empty($ind['qr'])) {
+    $merged = bookings_merged($shop);
+    if (!empty($ind['qr']) && !$merged) {
         $defs['live'] = ['Đơn gọi', 'bell'];
     }
     $defs += ['pos' => ['Bán hàng', 'cart']];
@@ -201,14 +202,14 @@ function layout_start(string $title, bool $nav = true): void
     }
     $items = [];
     foreach ($defs as $k => [$label, $ico]) {
-        $items[$k] = [$label, $ico, url($k), $active === $k, $k === 'live'];
+        $items[$k] = [$label, $ico, url($k), $active === $k, $k === ($merged ? 'bookings' : 'live')];
     }
     $userMenu = [];
     foreach ($menuDefs as $k => [$label, $ico]) {
         $userMenu[$k] = [$label, $ico, url($k), $active === $k];
     }
     $bottomKeys = is_support_mode() ? ['dashboard', 'products', 'staff', 'qr']
-        : ['dashboard', 'pos', !empty($ind['qr']) ? 'live' : 'orders', $ind['booking'] ? 'bookings' : (can_see_money() ? 'report' : 'customers')];
+        : ['dashboard', 'pos', !empty($ind['qr']) && !$merged ? 'live' : 'orders', $ind['booking'] ? 'bookings' : (can_see_money() ? 'report' : 'customers')];
     $bottom = [];
     foreach (array_unique($bottomKeys) as $k) {
         if (isset($items[$k])) {
@@ -219,8 +220,8 @@ function layout_start(string $title, bool $nav = true): void
     shell_start('<a class="brand" href="' . url('dashboard') . '"><span class="brand-ico">' . $ind['icon'] . '</span><b>' . h($shop['name']) . '</b></a>',
         $sub, $items, $bottom, $u['name'], url('logout'), $items[$active][0] ?? $userMenu[$active][0] ?? $title, false,
         $userMenu, (is_support_mode() ? 'Quản trị hỗ trợ' : ($u['role'] === 'owner' ? 'Chủ tiệm' : 'Nhân viên')) . ' · ' . $shop['name']);
-    if ((!empty($ind['qr']) || has_kitchen($shop)) && !is_support_mode()): ?>
-<script id="qlq-alerts" data-shop="<?= (int)$shop['id'] ?>" data-qr="<?= !empty($ind['qr']) ? 1 : 0 ?>" data-kitchen="<?= has_kitchen($shop) ? 1 : 0 ?>" data-page="<?= h($active) ?>"></script>
+    if ((!empty($ind['qr']) || has_kitchen($shop) || $ind['booking']) && !is_support_mode()): ?>
+<script id="qlq-alerts" data-shop="<?= (int)$shop['id'] ?>" data-qr="<?= !empty($ind['qr']) ? 1 : 0 ?>" data-kitchen="<?= has_kitchen($shop) ? 1 : 0 ?>" data-book="<?= $ind['booking'] ? 1 : 0 ?>" data-merged="<?= $merged ? 1 : 0 ?>" data-bw="<?= h($ind['booking_word']) ?>" data-page="<?= h($active) ?>"></script>
 <script src="assets/alerts.js?v=<?= APP_VERSION ?>" defer></script>
 <?php endif; ?>
 <?php elseif (!$nav): ?>
