@@ -134,3 +134,142 @@ function order_on_cancel(int $orderId): void
     stock_apply_order($orderId, 1);
     packages_cancel_order($orderId);
 }
+
+/* ---------- v1.9.0: Nhập tay gói / thẻ khách đã đăng ký + hiện hạn còn lại ở mục Khách / Hội viên ---------- */
+
+/** Số ngày còn lại tới hết hạn (âm = đã hết hạn), null = không có hạn. */
+function pkg_days_left(array $k): ?int
+{
+    if (empty($k['expires_on'])) {
+        return null;
+    }
+    return (int)floor((strtotime($k['expires_on']) - strtotime(date('Y-m-d'))) / 86400);
+}
+
+/**
+ * Trạng thái để tô màu: [lớp css, chữ ngắn].
+ * ok = còn hạn, soon = sắp hết (<= 7 ngày hoặc còn <= 1 buổi), end = hết hạn / hết buổi, off = đã hủy, future = thẻ nối tiếp chưa tới ngày.
+ */
+function pkg_state(array $k): array
+{
+    if ($k['status'] === 'cancelled') {
+        return ['off', 'Đã hủy'];
+    }
+    $d = pkg_days_left($k);
+    $total = (int)$k['sessions_total'];
+    $left = $total - (int)$k['sessions_used'];
+    if ($d !== null && $d < 0) {
+        return ['end', 'Hết hạn ' . (-$d) . ' ngày'];
+    }
+    if ($total > 0 && $left <= 0) {
+        return ['end', 'Hết buổi'];
+    }
+    if (!empty($k['start_date']) && $k['start_date'] > date('Y-m-d')) {
+        return ['future', 'Dùng từ ' . date('d/m/Y', strtotime($k['start_date']))];
+    }
+    $parts = [];
+    if ($total > 0) $parts[] = 'còn ' . $left . '/' . $total . ' buổi';
+    if ($d !== null) $parts[] = $d === 0 ? 'hết hạn hôm nay' : 'còn ' . $d . ' ngày';
+    $soon = ($d !== null && $d <= 7) || ($total > 0 && $left <= 1);
+    return [$soon ? 'soon' : 'ok', ucfirst(implode(' · ', $parts) ?: 'không giới hạn')];
+}
+
+/** Các loại gói / thẻ tiệm đang bán (sản phẩm có số buổi hoặc số ngày). */
+function pkg_products(int $sid): array
+{
+    return q('SELECT id, name, price, pkg_sessions, pkg_days, pkg_service_id FROM products WHERE shop_id = ? AND active = 1 AND (pkg_sessions > 0 OR pkg_days > 0) ORDER BY name', [$sid])->fetchAll();
+}
+
+/** Ai được nhập tay / sửa gói của khách (không qua hóa đơn): chỉ chủ tiệm. */
+function can_edit_packages(): bool
+{
+    $u = current_user();
+    return $u && $u['role'] === 'owner' && !is_support_mode();
+}
+
+/**
+ * Đọc ô "gói / thẻ đã đăng ký" từ form (tiền tố pk_). Không chọn gì => [null, null].
+ * @return array [dữ liệu|null, [ô sai => lỗi]|null]
+ */
+function pkg_form_read(int $sid, bool $required = false): array
+{
+    $pick = (string)($_POST['pk_product'] ?? '');
+    if ($pick === '') {
+        return [null, $required ? ['pk_product' => 'Chọn gói / thẻ hoặc "Tự điền".'] : null];
+    }
+    $name = trim((string)($_POST['pk_name'] ?? ''));
+    $pid = null;
+    $service = null;
+    if ($pick !== 'custom') {
+        $p = q('SELECT * FROM products WHERE id = ? AND shop_id = ?', [(int)$pick, $sid])->fetch();
+        if (!$p) {
+            return [null, ['pk_product' => 'Không tìm thấy gói này.']];
+        }
+        $pid = (int)$p['id'];
+        $service = $p['pkg_service_id'] ?: null;
+        if ($name === '') $name = $p['name'];
+    }
+    if ($name === '') {
+        return [null, ['pk_name' => 'Nhập tên gói / thẻ.']];
+    }
+    $start = (string)($_POST['pk_start'] ?? '');
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $start)) {
+        return [null, ['pk_start' => 'Chọn ngày đăng ký.']];
+    }
+    $exp = (string)($_POST['pk_expires'] ?? '');
+    if ($exp !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $exp)) {
+        return [null, ['pk_expires' => 'Ngày hết hạn chưa đúng.']];
+    }
+    if ($exp !== '' && $exp < $start) {
+        return [null, ['pk_expires' => 'Ngày hết hạn phải sau ngày đăng ký.']];
+    }
+    $total = max(0, min(9999, (int)($_POST['pk_sessions'] ?? 0)));
+    $used = max(0, min($total, (int)($_POST['pk_used'] ?? 0)));
+    if ($exp === '' && $total === 0) {
+        return [null, ['pk_expires' => 'Nhập ngày hết hạn hoặc số buổi.']];
+    }
+    return [[
+        'product_id' => $pid, 'service_id' => $service, 'name' => mb_substr($name, 0, 150),
+        'start_date' => $start, 'expires_on' => $exp ?: null, 'sessions_total' => $total, 'sessions_used' => $used,
+        'note' => mb_substr(trim((string)($_POST['pk_note'] ?? '')), 0, 200) ?: null,
+    ], null];
+}
+
+/** Lưu gói nhập tay cho khách. */
+function pkg_manual_add(int $sid, int $cid, array $d): int
+{
+    q('INSERT INTO customer_packages (shop_id, customer_id, product_id, name, service_id, sessions_total, sessions_used, start_date, expires_on, note) VALUES (?,?,?,?,?,?,?,?,?,?)',
+        [$sid, $cid, $d['product_id'], $d['name'], $d['service_id'], $d['sessions_total'], $d['sessions_used'], $d['start_date'], $d['expires_on'], $d['note'] ?? null]);
+    $id = (int)db()->lastInsertId();
+    log_activity('package', 'Nhập tay "' . $d['name'] . '" cho khách #' . $cid . ' (' . date('d/m/Y', strtotime($d['start_date'])) . ($d['expires_on'] ? ' → ' . date('d/m/Y', strtotime($d['expires_on'])) : '') . ')');
+    return $id;
+}
+
+/** Ô nhập gói / thẻ (chọn từ danh sách hoặc tự điền), tự tính ngày hết hạn. $k = gói đang sửa. */
+function pkg_form_fields(array $products, string $word, ?array $k = null): string
+{
+    $today = date('Y-m-d');
+    $sel = $k ? ($k['product_id'] ? (string)$k['product_id'] : 'custom') : '';
+    $o = '<option value="">— Không có —</option>';
+    if ($k) $o = '';
+    foreach ($products as $p) {
+        $o .= '<option value="' . (int)$p['id'] . '" data-days="' . (int)$p['pkg_days'] . '" data-sessions="' . (int)$p['pkg_sessions'] . '"'
+            . ($sel === (string)$p['id'] ? ' selected' : '') . '>' . h($p['name'] . ' (' . pkg_desc($p) . ')') . '</option>';
+    }
+    if ($k && $k['product_id'] && !array_filter($products, fn($p) => (int)$p['id'] === (int)$k['product_id'])) {
+        $o .= '<option value="' . (int)$k['product_id'] . '" selected>' . h($k['name']) . '</option>';
+    }
+    $o .= '<option value="custom"' . ($sel === 'custom' ? ' selected' : '') . '>✎ Tự điền tên gói / thẻ khác</option>';
+    $v = fn($f, $def = '') => h((string)($k[$f] ?? $def));
+    return '<div class="pkform wide" data-today="' . $today . '">'
+        . '<label>' . h($word) . '<select name="pk_product" data-pk-pick>' . $o . '</select></label>'
+        . '<div class="pkmore"' . ($k ? '' : ' hidden') . '>'
+        . '<label class="pkname"' . ($sel === 'custom' ? '' : ' hidden') . '>Tên gói / thẻ<input name="pk_name" value="' . $v('name') . '" placeholder="VD: Thẻ tập 6 tháng"></label>'
+        . '<label>Ngày đăng ký<input type="date" name="pk_start" value="' . $v('start_date', $today) . '" data-pk-start></label>'
+        . '<label>Thời hạn<span class="inrow"><input type="number" min="0" max="3650" class="mini" data-pk-dur placeholder="Số"><select data-pk-unit class="mini"><option value="30">tháng</option><option value="1">ngày</option><option value="365">năm</option></select></span></label>'
+        . '<label>Ngày hết hạn<input type="date" name="pk_expires" value="' . $v('expires_on') . '" data-pk-exp></label>'
+        . '<label>Tổng số buổi <small class="muted">(0 = không tính buổi)</small><input type="number" min="0" max="9999" name="pk_sessions" value="' . $v('sessions_total', '0') . '" data-pk-ses></label>'
+        . '<label>Đã dùng (buổi)<input type="number" min="0" max="9999" name="pk_used" value="' . $v('sessions_used', '0') . '"></label>'
+        . '<p class="muted small wide pk-left" data-pk-left></p>'
+        . '</div></div>';
+}

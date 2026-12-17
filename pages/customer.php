@@ -7,6 +7,41 @@ if (!$c) {
     flash('Không tìm thấy khách.', 'err');
     redirect(url('customers'));
 }
+$canPkg = feature('packages') && can_edit_packages();
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canPkg && in_array(post('action'), ['pkg_add', 'pkg_edit', 'pkg_cancel'], true)) {
+    $a = post('action');
+    $back = url('customer', ['id' => $id]) . '#goi';
+    if ($a === 'pkg_add') {
+        [$d, $err] = pkg_form_read($sid, true);
+        if ($err) {
+            flash(reset($err), 'err', $err);
+        } else {
+            pkg_manual_add($sid, $id, $d);
+            flash('Đã thêm "' . $d['name'] . '".');
+        }
+        redirect($back);
+    }
+    $k = q('SELECT * FROM customer_packages WHERE id = ? AND shop_id = ? AND customer_id = ?', [(int)post('pk_id'), $sid, $id])->fetch();
+    if (!$k) {
+        redirect($back);
+    }
+    if ($a === 'pkg_cancel') {
+        q("UPDATE customer_packages SET status = 'cancelled', note = CONCAT_WS(' | ', note, ?) WHERE id = ?", ['Chủ tiệm hủy ' . date('d/m/Y'), $k['id']]);
+        log_activity('package', 'Hủy "' . $k['name'] . '" của ' . $c['phone']);
+        flash('Đã hủy "' . $k['name'] . '".');
+        redirect($back);
+    }
+    [$d, $err] = pkg_form_read($sid, true);
+    if ($err) {
+        flash(reset($err), 'err', $err);
+    } else {
+        q('UPDATE customer_packages SET product_id = ?, name = ?, service_id = COALESCE(?, service_id), sessions_total = ?, sessions_used = ?, start_date = ?, expires_on = ? WHERE id = ?',
+            [$d['product_id'], $d['name'], $d['service_id'], $d['sessions_total'], $d['sessions_used'], $d['start_date'], $d['expires_on'], $k['id']]);
+        log_activity('package', 'Sửa "' . $d['name'] . '" của ' . $c['phone'] . ': ' . date('d/m/Y', strtotime($d['start_date'])) . ($d['expires_on'] ? ' → ' . date('d/m/Y', strtotime($d['expires_on'])) : '') . ($d['sessions_total'] ? ', ' . $d['sessions_used'] . '/' . $d['sessions_total'] . ' buổi' : ''));
+        flash('Đã lưu "' . $d['name'] . '".');
+    }
+    redirect($back);
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $bd = post('birthday');
     $name = post('name');
@@ -38,12 +73,46 @@ layout_start($c['name']);
   <label class="wide">Ghi chú<input name="note" value="<?= h($c['note']) ?>"></label>
   <div><button class="btn">Lưu</button></div>
 </form>
-<?php if (feature('packages')): $pk = customer_packages($sid, $id, false); ?>
-<h2><?= h(pkg_word()) ?> (<?= count(array_filter($pk, 'pkg_is_usable')) ?> đang dùng)</h2>
+<?php if (feature('packages')): $pk = customer_packages($sid, $id, false); $pw = pkg_word(); $pkProducts = $canPkg ? pkg_products($sid) : []; ?>
+<h2 id="goi"><?= h($pw) ?> (<?= count(array_filter($pk, 'pkg_is_usable')) ?> đang dùng)</h2>
 <?php if ($pk): ?><table class="tbl">
-  <?php foreach ($pk as $k): ?><tr class="<?= pkg_is_usable($k) ? '' : 'off' ?>"><td><?= h($k['name']) ?></td><td><?= $k['status'] === 'cancelled' ? 'Đã hủy' : h(pkg_left($k)) ?></td><td><?= date('d/m/Y', strtotime($k['created_at'])) ?></td></tr><?php endforeach; ?>
+  <tr><th>Gói / thẻ</th><th>Ngày đăng ký</th><th>Hết hạn</th><th>Còn lại</th><th>Nguồn</th><?php if ($canPkg): ?><th></th><?php endif; ?></tr>
+  <?php foreach ($pk as $k): $st = pkg_state($k); ?>
+  <tr class="<?= $st[0] === 'off' ? 'off' : '' ?>">
+    <td><b><?= h($k['name']) ?></b><?= $k['service_name'] ? '<br><small class="muted">' . h($k['service_name']) . '</small>' : '' ?></td>
+    <td><?= date('d/m/Y', strtotime($k['start_date'])) ?></td>
+    <td><?= $k['expires_on'] ? date('d/m/Y', strtotime($k['expires_on'])) : '<span class="muted">Không hạn</span>' ?></td>
+    <td><span class="tag <?= $st[0] ?>"><?= h($st[1]) ?></span></td>
+    <td><?php if ($k['order_id']): $oc = q('SELECT code FROM orders WHERE id = ?', [$k['order_id']])->fetchColumn(); ?><a href="<?= url('order', ['id' => $k['order_id']]) ?>"><?= h($oc ?: 'Hóa đơn') ?></a><?php else: ?><span class="muted">Nhập tay</span><?php endif; ?></td>
+    <?php if ($canPkg): ?><td><?php if ($k['status'] === 'active'): ?>
+      <details class="pkrow-edit"><summary>Sửa</summary></details>
+    <?php endif; ?></td><?php endif; ?>
+  </tr>
+  <?php if ($canPkg && $k['status'] === 'active'): ?>
+  <tr class="pkedit" id="pk<?= $k['id'] ?>" hidden><td colspan="6">
+    <form method="post" class="grid">
+      <?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>"><input type="hidden" name="pk_id" value="<?= $k['id'] ?>">
+      <?= pkg_form_fields($pkProducts, 'Gói / thẻ', $k) ?>
+      <div class="btns wide"><button class="btn" name="action" value="pkg_edit">Lưu thay đổi</button>
+        <button class="btn alt danger-text" name="action" value="pkg_cancel" formnovalidate onclick="return confirm('Hủy gói / thẻ này? Khách sẽ không dùng được nữa.')">Hủy gói</button></div>
+    </form>
+  </td></tr>
+  <?php endif; ?>
+  <?php endforeach; ?>
 </table><p><a href="<?= url('packages', ['phone' => $c['phone']]) ?>">Trừ buổi / điểm danh →</a></p>
-<?php else: ?><p class="muted">Chưa mua gói nào.</p><?php endif; ?>
+<?php else: ?><p class="muted">Chưa có <?= h(mb_strtolower($pw)) ?> nào.</p><?php endif; ?>
+<?php if ($canPkg): ?>
+<details class="card"<?= old_input() ? ' open' : '' ?>><summary>+ Thêm <?= h(mb_strtolower($pw)) ?> khách đã đăng ký</summary>
+  <form method="post" class="grid">
+    <?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
+    <?= pkg_form_fields($pkProducts, 'Chọn ' . mb_strtolower($pw)) ?>
+    <div><button class="btn" name="action" value="pkg_add">Thêm</button></div>
+  </form>
+  <p class="muted small">Dùng cho gói khách đã mua trước đây (không tạo hóa đơn). Khách mua gói mới thì bán ở trang Bán hàng.</p>
+</details>
+<script src="assets/pkgform.js?v=<?= APP_VERSION ?>"></script>
+<script>document.querySelectorAll('.pkrow-edit').forEach(function (d) { d.addEventListener('toggle', function () { var r = d.closest('tr').nextElementSibling; if (r && r.classList.contains('pkedit')) r.hidden = !d.open; }); });</script>
+<?php endif; ?>
 <?php endif; ?>
 <?php if (has_records()): $rt = record_type(); $recs = customer_records($sid, $id); ?>
 <h2><?= h($rt['word']) ?> (<?= count($recs) ?>)</h2>

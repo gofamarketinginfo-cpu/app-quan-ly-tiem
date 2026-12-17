@@ -121,10 +121,10 @@ layout_start($word);
 </div>
 <?php if ($tab === 'soon'): ?><p class="muted">Thẻ hết hạn trong 7 ngày tới (hoặc vừa hết), gói chỉ còn 1 buổi. Bấm Zalo để nhắc khách gia hạn.</p><?php endif; ?>
 <table class="tbl">
-  <tr><th><?= h($ind['customer_word']) ?></th><th>Gói</th><th>Còn lại</th><th>Dùng gần nhất</th><th></th></tr>
+  <tr><th><?= h($ind['customer_word']) ?></th><th>Gói</th><th>Ngày đăng ký</th><th>Còn lại</th><th>Dùng gần nhất</th><th></th></tr>
   <?php foreach ($list as $k): ?>
   <tr><td><a href="<?= url('packages', ['phone' => $k['cphone']]) ?>"><?= h($k['cname']) ?></a><br><small class="muted"><?= h($k['cphone']) ?></small></td>
-    <td><?= h($k['name']) ?></td><td><?= $k['status'] === 'cancelled' ? 'Đã hủy' : h(pkg_left($k)) ?></td>
+    <td><?= h($k['name']) ?></td><td><?= date('d/m/Y', strtotime($k['start_date'])) ?></td><td><?php $st = pkg_state($k); ?><span class="tag <?= $st[0] ?>"><?= h($st[1]) ?></span><?= $k['expires_on'] ? '<br><small class="muted">hạn ' . date('d/m/Y', strtotime($k['expires_on'])) . '</small>' : '' ?></td>
     <td><?= !empty($k['last_use']) ? date('d/m/Y', strtotime($k['last_use'])) : '' ?></td>
     <td class="r"><?php if ($tab === 'soon'): ?><a class="btn small alt" target="_blank" href="<?= h(zalo_link($k['cphone'])) ?>">Nhắn Zalo</a><?php endif; ?></td></tr>
   <?php endforeach; ?>
