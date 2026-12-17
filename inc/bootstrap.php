@@ -5,7 +5,7 @@ date_default_timezone_set('Asia/Ho_Chi_Minh');
 mb_internal_encoding('UTF-8');
 
 define('APP_ROOT', dirname(__DIR__));
-define('APP_VERSION', '1.8.1');
+define('APP_VERSION', '1.9.0');
 // Ảnh tải lên: dung lượng tối đa và cạnh dài nhất sau khi thu nhỏ
 const IMG_MAX_BYTES = 3 * 1024 * 1024;
 const IMG_MAX_SIDE = 800;

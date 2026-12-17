@@ -671,3 +671,16 @@ a.stat{color:var(--ink);text-decoration:none}
 /* v1.7.0: khách quét QR hiện chung trong Lịch hẹn (ngành làm đẹp) */
 .list .row.walkin{border-left:4px solid var(--pri)}
 .list .row.walkin.isnew{border:2px solid var(--acc);border-left-width:6px;background:#fffaf5;animation:pulse 1.6s ease-in-out 3}
+
+/* ---------- v1.9.0: Gói / thẻ trong mục Khách / Hội viên ---------- */
+.pkform{display:contents}
+.pkmore{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:0 16px;align-items:end;background:var(--pri-50);border-radius:12px;padding:4px 14px 10px;margin:4px 0 10px}
+.pkmore[hidden],.pkmore .pkname[hidden]{display:none}
+.pkmore .inrow select.mini{width:90px;margin:6px 0 0}.pkmore .inrow input.mini{margin:6px 0 0;width:80px;padding:10px 8px}
+.pk-left{margin:6px 0 0;font-weight:600}.warn-text{color:var(--warn)}
+.tag.ok{background:var(--ok-50);color:var(--ok)}.tag.soon{background:var(--warn-50);color:var(--warn)}
+.tag.end{background:var(--err-50);color:var(--err)}.tag.off{background:var(--line-2);color:var(--mute)}.tag.future{background:var(--pri-50);color:var(--pri)}
+.pkcell b{display:block;font-weight:600}.pkcell small{color:var(--mute)}.pkcell .tag{margin-top:3px}
+.tabs .n{font-weight:700;opacity:.7}
+.pkrow-edit summary{cursor:pointer;color:var(--pri);font-weight:600;font-size:13px;list-style:none}
+.pkrow-edit form{margin-top:8px}
