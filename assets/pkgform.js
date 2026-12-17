@@ -30,6 +30,7 @@
     if (fromUser && v !== '' && v !== 'custom') {
       q(box, 'input[name="pk_name"]').value = '';
       var days = +(opt.getAttribute('data-days') || 0), ses = +(opt.getAttribute('data-sessions') || 0);
+      var pr = q(box, '[data-pk-price]'); if (pr) pr.value = opt.getAttribute('data-price') || '';
       q(box, '[data-pk-ses]').value = ses;
       if (days > 0) {
         var monthly = days % 30 === 0 && days < 360, yearly = days % 365 === 0;
@@ -38,7 +39,19 @@
         calcExp(box);
       } else { q(box, '[data-pk-dur]').value = ''; q(box, '[data-pk-exp]').value = ''; showLeft(box); }
     }
-    if (fromUser && v === 'custom') { var n = q(box, 'input[name="pk_name"]'); if (n) n.focus(); }
+    if (fromUser && v === 'custom') { var n = q(box, 'input[name="pk_name"]'); if (n) n.focus(); var p2 = q(box, '[data-pk-price]'); if (p2) p2.value = ''; }
+    payState(box);
+  }
+  function payState(box) {
+    var pay = q(box, '[data-pk-pay]'), pr = q(box, '[data-pk-price]');
+    if (!pay || !pr) return;
+    var none = pay.value === 'none';
+    pr.disabled = none;
+    pr.closest('label').style.opacity = none ? .45 : 1;
+    var out = q(box, '[data-pk-bill]');
+    if (!out) { out = document.createElement('p'); out.className = 'small wide pk-bill'; out.setAttribute('data-pk-bill', ''); q(box, '[data-pk-left]').after(out); }
+    var n = parseInt((pr.value || '').replace(/\D/g, ''), 10) || 0;
+    out.textContent = none ? 'Không tạo hóa đơn, không tính doanh thu.' : n > 0 ? '🧾 Sẽ tạo hóa đơn ' + n.toLocaleString('vi-VN') + ' đ (' + pay.options[pay.selectedIndex].text.toLowerCase() + '), tính vào doanh thu.' : 'Nhập giá để tạo hóa đơn.';
   }
   function init(box) {
     q(box, '[data-pk-pick]').addEventListener('change', function () { onPick(box, true); });
@@ -47,6 +60,7 @@
     q(box, '[data-pk-unit]').addEventListener('change', function () { calcExp(box); });
     q(box, '[data-pk-exp]').addEventListener('change', function () { q(box, '[data-pk-dur]').value = ''; showLeft(box); });
     q(box, '[data-pk-ses]').addEventListener('input', function () { showLeft(box); });
+    if (q(box, '[data-pk-pay]')) { q(box, '[data-pk-pay]').addEventListener('change', function () { payState(box); }); q(box, '[data-pk-price]').addEventListener('input', function () { payState(box); }); }
     onPick(box, false); showLeft(box);
   }
   function boot() {

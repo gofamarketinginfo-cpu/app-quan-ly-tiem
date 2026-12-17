@@ -684,3 +684,4 @@ a.stat{color:var(--ink);text-decoration:none}
 .tabs .n{font-weight:700;opacity:.7}
 .pkrow-edit summary{cursor:pointer;color:var(--pri);font-weight:600;font-size:13px;list-style:none}
 .pkrow-edit form{margin-top:8px}
+.pk-bill{margin:2px 0 0;color:var(--pri);font-weight:600}

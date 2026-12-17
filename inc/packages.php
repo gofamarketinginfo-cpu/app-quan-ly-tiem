@@ -180,12 +180,25 @@ function pkg_products(int $sid): array
     return q('SELECT id, name, price, pkg_sessions, pkg_days, pkg_service_id FROM products WHERE shop_id = ? AND active = 1 AND (pkg_sessions > 0 OR pkg_days > 0) ORDER BY name', [$sid])->fetchAll();
 }
 
-/** Ai được nhập tay / sửa gói của khách (không qua hóa đơn): chỉ chủ tiệm. */
+/** Ai được sửa / hủy gói của khách, nhập thẻ cũ không tạo hóa đơn, tự điền tên + giá: chỉ chủ tiệm. */
 function can_edit_packages(): bool
 {
     $u = current_user();
     return $u && $u['role'] === 'owner' && !is_support_mode();
 }
+
+/** Ai được đăng ký gói cho khách ở mục Khách / Hội viên: chủ tiệm + nhân viên (nhân viên: gói có sẵn, đúng giá, có hóa đơn). */
+function can_add_packages(): bool
+{
+    return current_user() && !is_support_mode();
+}
+
+const PKG_PAY = [
+    'cash' => 'Đã thu tiền mặt',
+    'transfer' => 'Đã thu chuyển khoản (QR)',
+    'debt' => 'Ghi nợ, khách trả sau',
+    'none' => 'Không tạo hóa đơn (thẻ cũ, đã thu tiền trước khi dùng app)',
+];
 
 /**
  * Đọc ô "gói / thẻ đã đăng ký" từ form (tiền tố pk_). Không chọn gì => [null, null].
@@ -193,11 +206,16 @@ function can_edit_packages(): bool
  */
 function pkg_form_read(int $sid, bool $required = false): array
 {
+    $owner = can_edit_packages();
     $pick = (string)($_POST['pk_product'] ?? '');
+    if ($pick === 'custom' && !$owner) {
+        return [null, ['pk_product' => 'Nhân viên chỉ chọn được gói có sẵn. Muốn tự điền, nhờ chủ tiệm.']];
+    }
     if ($pick === '') {
         return [null, $required ? ['pk_product' => 'Chọn gói / thẻ hoặc "Tự điền".'] : null];
     }
     $name = trim((string)($_POST['pk_name'] ?? ''));
+    $listPrice = 0;
     $pid = null;
     $service = null;
     if ($pick !== 'custom') {
@@ -206,6 +224,7 @@ function pkg_form_read(int $sid, bool $required = false): array
             return [null, ['pk_product' => 'Không tìm thấy gói này.']];
         }
         $pid = (int)$p['id'];
+        $listPrice = (int)$p['price'];
         $service = $p['pkg_service_id'] ?: null;
         if ($name === '') $name = $p['name'];
     }
@@ -228,21 +247,65 @@ function pkg_form_read(int $sid, bool $required = false): array
     if ($exp === '' && $total === 0) {
         return [null, ['pk_expires' => 'Nhập ngày hết hạn hoặc số buổi.']];
     }
+    $pay = null;
+    $price = 0;
+    if (array_key_exists('pk_pay', $_POST)) {
+        $pay = (string)$_POST['pk_pay'];
+        if (!isset(PKG_PAY[$pay]) || ($pay === 'none' && !$owner)) {
+            return [null, ['pk_pay' => 'Chọn cách thu tiền.']];
+        }
+        $price = $owner ? (int)preg_replace('/\D/', '', (string)($_POST['pk_price'] ?? '')) : $listPrice;
+        if ($pay !== 'none' && $price <= 0) {
+            return [null, ['pk_price' => 'Nhập giá gói / thẻ để tạo hóa đơn (hoặc chọn "Không tạo hóa đơn").']];
+        }
+        if ($pay === 'none') {
+            $price = 0;
+        }
+    }
     return [[
+        'pay' => $pay, 'price' => min($price, 2000000000),
         'product_id' => $pid, 'service_id' => $service, 'name' => mb_substr($name, 0, 150),
         'start_date' => $start, 'expires_on' => $exp ?: null, 'sessions_total' => $total, 'sessions_used' => $used,
         'note' => mb_substr(trim((string)($_POST['pk_note'] ?? '')), 0, 200) ?: null,
     ], null];
 }
 
-/** Lưu gói nhập tay cho khách. */
-function pkg_manual_add(int $sid, int $cid, array $d): int
+/**
+ * Đăng ký gói cho khách ở mục Khách / Hội viên.
+ * Có giá + đã thu / ghi nợ => tạo hóa đơn (tính doanh thu, sổ thu chi, chốt ca, in / QR được), gói gắn với hóa đơn:
+ * hủy hóa đơn thì hủy gói. Hóa đơn đánh dấu pkg_issued = 1 trước khi thu tiền nên không tạo gói lần 2.
+ * @return int|null id hóa đơn (nếu có)
+ */
+function pkg_manual_add(int $sid, int $cid, array $d): ?int
 {
-    q('INSERT INTO customer_packages (shop_id, customer_id, product_id, name, service_id, sessions_total, sessions_used, start_date, expires_on, note) VALUES (?,?,?,?,?,?,?,?,?,?)',
-        [$sid, $cid, $d['product_id'], $d['name'], $d['service_id'], $d['sessions_total'], $d['sessions_used'], $d['start_date'], $d['expires_on'], $d['note'] ?? null]);
-    $id = (int)db()->lastInsertId();
-    log_activity('package', 'Nhập tay "' . $d['name'] . '" cho khách #' . $cid . ' (' . date('d/m/Y', strtotime($d['start_date'])) . ($d['expires_on'] ? ' → ' . date('d/m/Y', strtotime($d['expires_on'])) : '') . ')');
-    return $id;
+    $oid = null;
+    $pay = $d['pay'] ?? 'none';
+    if ($pay !== 'none' && $d['price'] > 0) {
+        $u = current_user();
+        db()->beginTransaction();
+        $code = next_order_code($sid);
+        $paid = $pay !== 'debt';
+        q('INSERT INTO orders (shop_id, code, customer_id, user_id, table_no, subtotal, discount, total, payment_method, status, note, token, pkg_issued, paid_at)
+           VALUES (?,?,?,?,NULL,?,0,?,?,?,?,?,1,' . ($paid ? 'NOW()' : 'NULL') . ')',
+            [$sid, $code, $cid, $u['id'] ?? null, $d['price'], $d['price'], $pay === 'transfer' ? 'transfer' : 'cash', $paid ? 'paid' : 'unpaid',
+             mb_substr('Đăng ký ' . $d['name'], 0, 255), bin2hex(random_bytes(16))]);
+        $oid = (int)db()->lastInsertId();
+        $line = $d['name'] . ' (' . date('d/m/Y', strtotime($d['start_date'])) . ($d['expires_on'] ? ' - ' . date('d/m/Y', strtotime($d['expires_on'])) : '') . ')';
+        q('INSERT INTO order_items (order_id, product_id, name, price, qty, amount, is_new) VALUES (?,?,?,?,1,?,0)',
+            [$oid, $d['product_id'], mb_substr($line, 0, 150), $d['price'], $d['price']]);
+        db()->commit();
+        log_activity('order_new', 'Tạo ' . $code . ' (đăng ký gói): ' . money($d['price']), $oid);
+    }
+    q('INSERT INTO customer_packages (shop_id, customer_id, product_id, name, service_id, sessions_total, sessions_used, start_date, expires_on, order_id, note) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+        [$sid, $cid, $d['product_id'], $d['name'], $d['service_id'], $d['sessions_total'], $d['sessions_used'], $d['start_date'], $d['expires_on'], $oid, $d['note'] ?? null]);
+    log_activity('package', ($oid ? 'Đăng ký' : 'Nhập tay') . ' "' . $d['name'] . '" cho khách #' . $cid . ' (' . date('d/m/Y', strtotime($d['start_date'])) . ($d['expires_on'] ? ' → ' . date('d/m/Y', strtotime($d['expires_on'])) : '') . ')', $oid);
+    if ($oid && $pay === 'debt') {
+        order_set_debt($oid);
+    } elseif ($oid) {
+        order_on_paid($oid);
+        log_activity('order_paid', 'Thu ' . money($d['price']) . ' ' . ($pay === 'transfer' ? 'chuyển khoản' : 'tiền mặt') . ' cho ' . $code, $oid);
+    }
+    return $oid;
 }
 
 /** Ô nhập gói / thẻ (chọn từ danh sách hoặc tự điền), tự tính ngày hết hạn. $k = gói đang sửa. */
@@ -253,13 +316,26 @@ function pkg_form_fields(array $products, string $word, ?array $k = null): strin
     $o = '<option value="">— Không có —</option>';
     if ($k) $o = '';
     foreach ($products as $p) {
-        $o .= '<option value="' . (int)$p['id'] . '" data-days="' . (int)$p['pkg_days'] . '" data-sessions="' . (int)$p['pkg_sessions'] . '"'
+        $o .= '<option value="' . (int)$p['id'] . '" data-price="' . (int)$p['price'] . '" data-days="' . (int)$p['pkg_days'] . '" data-sessions="' . (int)$p['pkg_sessions'] . '"'
             . ($sel === (string)$p['id'] ? ' selected' : '') . '>' . h($p['name'] . ' (' . pkg_desc($p) . ')') . '</option>';
     }
     if ($k && $k['product_id'] && !array_filter($products, fn($p) => (int)$p['id'] === (int)$k['product_id'])) {
         $o .= '<option value="' . (int)$k['product_id'] . '" selected>' . h($k['name']) . '</option>';
     }
-    $o .= '<option value="custom"' . ($sel === 'custom' ? ' selected' : '') . '>✎ Tự điền tên gói / thẻ khác</option>';
+    $owner = can_edit_packages();
+    if ($owner || $k) {
+        $o .= '<option value="custom"' . ($sel === 'custom' ? ' selected' : '') . '>✎ Tự điền tên gói / thẻ khác</option>';
+    }
+    $payHtml = '';
+    if (!$k) {
+        $po = '';
+        foreach (PKG_PAY as $pk => $pl) {
+            if ($pk === 'none' && !$owner) continue;
+            $po .= '<option value="' . $pk . '">' . h($pl) . '</option>';
+        }
+        $payHtml = '<label>Giá (đ)<input name="pk_price" inputmode="numeric" data-pk-price' . ($owner ? '' : ' readonly') . ' placeholder="VD: 1200000"></label>'
+            . '<label class="pkpay">Thu tiền<select name="pk_pay" data-pk-pay>' . $po . '</select></label>';
+    }
     $v = fn($f, $def = '') => h((string)($k[$f] ?? $def));
     return '<div class="pkform wide" data-today="' . $today . '">'
         . '<label>' . h($word) . '<select name="pk_product" data-pk-pick>' . $o . '</select></label>'
@@ -270,6 +346,7 @@ function pkg_form_fields(array $products, string $word, ?array $k = null): strin
         . '<label>Ngày hết hạn<input type="date" name="pk_expires" value="' . $v('expires_on') . '" data-pk-exp></label>'
         . '<label>Tổng số buổi <small class="muted">(0 = không tính buổi)</small><input type="number" min="0" max="9999" name="pk_sessions" value="' . $v('sessions_total', '0') . '" data-pk-ses></label>'
         . '<label>Đã dùng (buổi)<input type="number" min="0" max="9999" name="pk_used" value="' . $v('sessions_used', '0') . '"></label>'
+        . $payHtml
         . '<p class="muted small wide pk-left" data-pk-left></p>'
         . '</div></div>';
 }

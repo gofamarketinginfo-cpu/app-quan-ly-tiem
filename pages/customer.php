@@ -8,7 +8,8 @@ if (!$c) {
     redirect(url('customers'));
 }
 $canPkg = feature('packages') && can_edit_packages();
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canPkg && in_array(post('action'), ['pkg_add', 'pkg_edit', 'pkg_cancel'], true)) {
+$canAddPkg = feature('packages') && can_add_packages();
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($canPkg || ($canAddPkg && post('action') === 'pkg_add')) && in_array(post('action'), ['pkg_add', 'pkg_edit', 'pkg_cancel'], true)) {
     $a = post('action');
     $back = url('customer', ['id' => $id]) . '#goi';
     if ($a === 'pkg_add') {
@@ -16,8 +17,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canPkg && in_array(post('action'),
         if ($err) {
             flash(reset($err), 'err', $err);
         } else {
-            pkg_manual_add($sid, $id, $d);
-            flash('Đã thêm "' . $d['name'] . '".');
+            $oid = pkg_manual_add($sid, $id, $d);
+            flash('Đã thêm "' . $d['name'] . '"' . ($oid ? '. Đây là hóa đơn để in / gửi cho khách' : '') . '.');
+            if ($oid) {
+                redirect(url('order', ['id' => $oid]));
+            }
         }
         redirect($back);
     }
@@ -73,7 +77,7 @@ layout_start($c['name']);
   <label class="wide">Ghi chú<input name="note" value="<?= h($c['note']) ?>"></label>
   <div><button class="btn">Lưu</button></div>
 </form>
-<?php if (feature('packages')): $pk = customer_packages($sid, $id, false); $pw = pkg_word(); $pkProducts = $canPkg ? pkg_products($sid) : []; ?>
+<?php if (feature('packages')): $pk = customer_packages($sid, $id, false); $pw = pkg_word(); $pkProducts = $canAddPkg ? pkg_products($sid) : []; ?>
 <h2 id="goi"><?= h($pw) ?> (<?= count(array_filter($pk, 'pkg_is_usable')) ?> đang dùng)</h2>
 <?php if ($pk): ?><table class="tbl">
   <tr><th>Gói / thẻ</th><th>Ngày đăng ký</th><th>Hết hạn</th><th>Còn lại</th><th>Nguồn</th><?php if ($canPkg): ?><th></th><?php endif; ?></tr>
@@ -101,14 +105,14 @@ layout_start($c['name']);
   <?php endforeach; ?>
 </table><p><a href="<?= url('packages', ['phone' => $c['phone']]) ?>">Trừ buổi / điểm danh →</a></p>
 <?php else: ?><p class="muted">Chưa có <?= h(mb_strtolower($pw)) ?> nào.</p><?php endif; ?>
-<?php if ($canPkg): ?>
-<details class="card"<?= old_input() ? ' open' : '' ?>><summary>+ Thêm <?= h(mb_strtolower($pw)) ?> khách đã đăng ký</summary>
+<?php if ($canAddPkg): ?>
+<details class="card"<?= old_input() ? ' open' : '' ?>><summary>+ Đăng ký <?= h(mb_strtolower($pw)) ?> cho khách</summary>
   <form method="post" class="grid">
     <?= csrf_field() ?><input type="hidden" name="id" value="<?= $id ?>">
     <?= pkg_form_fields($pkProducts, 'Chọn ' . mb_strtolower($pw)) ?>
     <div><button class="btn" name="action" value="pkg_add">Thêm</button></div>
   </form>
-  <p class="muted small">Dùng cho gói khách đã mua trước đây (không tạo hóa đơn). Khách mua gói mới thì bán ở trang Bán hàng.</p>
+  <p class="muted small">Có giá và đã thu tiền (hoặc ghi nợ): app tạo hóa đơn, tính vào doanh thu. Thẻ cũ khách đã trả trước khi dùng app: chọn "Không tạo hóa đơn"<?= $canPkg ? '' : ' (chỉ chủ tiệm)' ?>.</p>
 </details>
 <script src="assets/pkgform.js?v=<?= APP_VERSION ?>"></script>
 <script>document.querySelectorAll('.pkrow-edit').forEach(function (d) { d.addEventListener('toggle', function () { var r = d.closest('tr').nextElementSibling; if (r && r.classList.contains('pkedit')) r.hidden = !d.open; }); });</script>
