@@ -626,3 +626,10 @@ a.stat{color:var(--ink);text-decoration:none}
 @media(max-width:600px){.grow{flex-wrap:wrap;gap:8px}.grow .grename{flex-basis:100%}.grow .gn{width:auto;text-align:left;flex:1}}
 .groups .addline input{margin:0;flex:1}.gsuggest{margin-top:14px}.gsuggest .chips{margin-top:6px}.gsuggest .chip{cursor:pointer}
 #catnew{margin-top:6px}
+/* v1.6.1 Nhập hàng: ô tìm mặt hàng có gợi ý + tạo mặt hàng mới */
+.pickwrap{position:relative;flex:1}.pickwrap input{margin:0;width:100%}
+.picklist{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:20;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh-lg);max-height:320px;overflow:auto;padding:4px}
+.picklist .opt{padding:10px 12px;border-radius:8px;cursor:pointer}
+.picklist .opt.on,.picklist .opt:hover{background:#eef2ff}
+.picklist .opt.new{color:var(--brand,#4f46e5);font-weight:600;border-top:1px dashed var(--line)}
+.newp{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.newp select{margin:0;width:auto;padding:6px 8px}.newp input.mini{width:130px}
