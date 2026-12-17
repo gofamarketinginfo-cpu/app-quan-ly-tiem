@@ -14,6 +14,18 @@ $staffList = q('SELECT id, name FROM users WHERE shop_id = ? AND active = 1 AND 
 $serviceById = array_column($services, null, 'id');
 $staffIds = array_map('intval', array_column($staffList, 'id'));
 
+/** Lấy danh sách dịch vụ khách chọn ("3,5,7"), chỉ giữ dịch vụ có thật của quán, tối đa 10. */
+function pick_services(string $raw, array $serviceById): array
+{
+    $ids = array_values(array_unique(array_filter(array_map('intval', explode(',', $raw)))));
+    return array_slice(array_values(array_filter($ids, fn($id) => isset($serviceById[$id]))), 0, 10);
+}
+
+function services_duration(array $ids, array $serviceById): int
+{
+    return (int)array_sum(array_map(fn($id) => (int)$serviceById[$id]['duration_min'], $ids));
+}
+
 function valid_date(string $d): bool
 {
     return (bool)preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) && $d >= date('Y-m-d') && $d <= date('Y-m-d', strtotime('+60 days'));
@@ -23,13 +35,13 @@ function valid_date(string $d): bool
 if (isset($_GET['slots'])) {
     header('Content-Type: application/json; charset=utf-8');
     $date = (string)($_GET['date'] ?? '');
-    $pid = (int)($_GET['product'] ?? 0);
+    $ids = pick_services((string)($_GET['products'] ?? $_GET['product'] ?? ''), $serviceById);
     $staff = (int)($_GET['staff'] ?? 0);
-    if (!valid_date($date) || !isset($serviceById[$pid])) {
+    if (!valid_date($date) || !$ids) {
         echo '[]';
         exit;
     }
-    echo json_encode(free_slots($shop, $date, (int)$serviceById[$pid]['duration_min'], in_array($staff, $staffIds, true) ? $staff : null));
+    echo json_encode(free_slots($shop, $date, services_duration($ids, $serviceById), in_array($staff, $staffIds, true) ? $staff : null));
     exit;
 }
 
@@ -39,7 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $name = post('name');
     $phone = normalize_phone(post('phone'));
-    $pid = (int)post('product_id', 0);
+    $ids = pick_services((string)post('product_ids'), $serviceById);
     $staff = (int)post('staff_id', 0);
     $staff = in_array($staff, $staffIds, true) ? $staff : null;
     $date = post('date');
@@ -60,13 +72,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (!valid_phone($phone)) {
         $error = 'Số điện thoại không hợp lệ (cần 10 số, bắt đầu bằng 0).';
         $errField = 'phone';
-    } elseif (!isset($serviceById[$pid]) || !valid_date($date) || !preg_match('/^\d{2}:\d{2}$/', $time)) {
+    } elseif (!$ids || !valid_date($date) || !preg_match('/^\d{2}:\d{2}$/', $time)) {
         $error = 'Vui lòng chọn dịch vụ, ngày và giờ.';
         $errField = valid_date($date) ? null : 'date';
     } elseif (bookings_this_month($sid) >= limit_of('bookings_month', $shop)) {
         $error = 'Quán tạm thời không nhận thêm lịch online. Vui lòng gọi trực tiếp cho quán.';
     } else {
-        $dur = max((int)$shop['slot_minutes'], (int)$serviceById[$pid]['duration_min']);
+        $dur = max((int)$shop['slot_minutes'], services_duration($ids, $serviceById));
         if (!in_array($time, free_slots($shop, $date, $dur, $staff), true)) {
             $error = 'Khung giờ này vừa có người đặt. Vui lòng chọn giờ khác. Thông tin bạn nhập vẫn được giữ nguyên.';
         } else {
@@ -77,13 +89,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $cid = find_or_create_customer($sid, $name, $phone);
             q(
-                "INSERT INTO bookings (shop_id, customer_id, staff_id, product_id, start_at, end_at, status, source, note)
-                 VALUES (?,?,?,?,?,?, 'pending', 'web', ?)",
-                [$sid, $cid, $staff, $pid, $start, $end, mb_substr(post('note'), 0, 250) ?: null]
+                "INSERT INTO bookings (shop_id, customer_id, staff_id, product_id, product_ids, start_at, end_at, status, source, note)
+                 VALUES (?,?,?,?,?,?,?, 'pending', 'web', ?)",
+                [$sid, $cid, $staff, $ids[0], implode(',', $ids), $start, $end, mb_substr(post('note'), 0, 250) ?: null]
             );
             $_SESSION['book_count'][] = time();
             attempt_add('book', $sid . '|' . client_ip());
-            $done = ['service' => $serviceById[$pid]['name'], 'when' => date('H:i d/m/Y', strtotime($start))];
+            $done = ['service' => implode(', ', array_map(fn($id) => $serviceById[$id]['name'], $ids)), 'when' => date('H:i d/m/Y', strtotime($start))];
         }
     }
 }
@@ -116,17 +128,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <?= csrf_field() ?>
     <input type="hidden" name="s" value="<?= h($slug) ?>">
     <input type="text" name="website" class="hp" tabindex="-1" autocomplete="off">
-    <div class="label">Chọn dịch vụ</div>
-    <input type="hidden" name="product_id" id="product" value="<?= (int)post('product_id') ?: '' ?>">
+    <?php $picked = $error ? pick_services((string)post('product_ids'), $serviceById) : []; ?>
+    <div class="label">Chọn dịch vụ <span class="muted">(chọn được nhiều)</span></div>
+    <input type="hidden" name="product_ids" id="product" value="<?= h(implode(',', $picked)) ?>">
     <div class="svclist">
       <?php foreach ($services as $s): ?>
-        <button type="button" class="svc <?= (int)post('product_id') === (int)$s['id'] ? 'on' : '' ?>" data-id="<?= $s['id'] ?>">
+        <button type="button" class="svc <?= in_array((int)$s['id'], $picked, true) ? 'on' : '' ?>" data-id="<?= $s['id'] ?>" data-price="<?= (int)$s['price'] ?>" data-min="<?= (int)$s['duration_min'] ?>" aria-pressed="<?= in_array((int)$s['id'], $picked, true) ? 'true' : 'false' ?>">
+          <span class="svc-check" aria-hidden="true">✓</span>
           <?= product_thumb($s, 'mimg') ?>
           <span class="minfo"><b><?= h($s['name']) ?></b><?php if ($s['description']): ?><small><?= h($s['description']) ?></small><?php endif; ?>
             <span><?= money($s['price']) ?><?= $s['duration_min'] ? ' · ' . (int)$s['duration_min'] . ' phút' : '' ?></span></span>
         </button>
       <?php endforeach; ?>
     </div>
+    <div class="svc-sum" id="svcsum" hidden></div>
     <?php if (count($staffList) > 1): ?>
     <label><?= h(industry($shop)['staff_word']) ?>
       <select name="staff_id" id="staff"><option value="0">Bất kỳ</option>
@@ -151,7 +166,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       t.value = '';
       if (!p.value || !d.value) { box.innerHTML = '<span class="muted">Chọn dịch vụ để xem giờ trống.</span>'; return; }
       box.innerHTML = '<span class="muted">Đang tải...</span>';
-      var u = 'book.php?s=<?= rawurlencode($slug) ?>&slots=1&product=' + p.value + '&date=' + d.value + '&staff=' + (st ? st.value : 0);
+      var u = 'book.php?s=<?= rawurlencode($slug) ?>&slots=1&products=' + encodeURIComponent(p.value) + '&date=' + d.value + '&staff=' + (st ? st.value : 0);
       fetch(u).then(function (r) { return r.json(); }).then(function (list) {
         if (!list.length) { box.innerHTML = '<span class="muted">Hết giờ trống ngày này, vui lòng chọn ngày khác.</span>'; return; }
         box.innerHTML = '';
@@ -163,9 +178,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         });
       });
     }
+    var sum = document.getElementById('svcsum');
+    function money(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' đ'; }
+    function sync() {
+      var on = Array.prototype.slice.call(document.querySelectorAll('.svc.on'));
+      p.value = on.map(function (x) { return x.dataset.id; }).join(',');
+      var price = 0, min = 0;
+      on.forEach(function (x) { price += +x.dataset.price; min += +x.dataset.min; });
+      sum.hidden = !on.length;
+      sum.textContent = 'Đã chọn ' + on.length + ' dịch vụ · ' + money(price) + (min ? ' · khoảng ' + min + ' phút' : '');
+    }
     document.querySelectorAll('.svc').forEach(function (b) {
-      b.onclick = function () { document.querySelectorAll('.svc').forEach(function (x) { x.classList.remove('on'); }); b.classList.add('on'); p.value = b.dataset.id; load(); };
+      b.onclick = function () {
+        if (!b.classList.contains('on') && document.querySelectorAll('.svc.on').length >= 10) { alert('Chọn tối đa 10 dịch vụ.'); return; }
+        b.classList.toggle('on'); b.setAttribute('aria-pressed', b.classList.contains('on')); sync(); load();
+      };
     });
+    sync();
     d.onchange = load; if (st) st.onchange = load;
     document.getElementById('bf').onsubmit = function (e) { if (!p.value) { e.preventDefault(); alert('Vui lòng chọn dịch vụ.'); return; } if (!t.value) { e.preventDefault(); alert('Vui lòng chọn giờ hẹn.'); } };
     load();

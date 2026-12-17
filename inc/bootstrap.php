@@ -5,7 +5,7 @@ date_default_timezone_set('Asia/Ho_Chi_Minh');
 mb_internal_encoding('UTF-8');
 
 define('APP_ROOT', dirname(__DIR__));
-define('APP_VERSION', '1.7.0');
+define('APP_VERSION', '1.8.0');
 // Ảnh tải lên: dung lượng tối đa và cạnh dài nhất sau khi thu nhỏ
 const IMG_MAX_BYTES = 3 * 1024 * 1024;
 const IMG_MAX_SIDE = 800;
@@ -462,6 +462,39 @@ function seed_samples(int $shopId, string $industry): int
 function booking_status_label(string $s): string
 {
     return ['pending' => 'Chờ xác nhận', 'confirmed' => 'Đã xác nhận', 'done' => 'Hoàn thành', 'cancelled' => 'Đã hủy'][$s] ?? $s;
+}
+
+/** Các dịch vụ của một lịch hẹn (lịch cũ chỉ có product_id). */
+function booking_ids(array $b): array
+{
+    $ids = array_values(array_unique(array_filter(array_map('intval', explode(',', (string)($b['product_ids'] ?? ''))))));
+    if (!$ids && !empty($b['product_id'])) {
+        $ids = [(int)$b['product_id']];
+    }
+    return $ids;
+}
+
+/** Gắn tên tất cả dịch vụ đã chọn vào $row['pname'] (cách nhau bằng dấu phẩy). */
+function bookings_with_services(array $rows, int $shopId): array
+{
+    $all = [];
+    foreach ($rows as $r) {
+        $all = array_merge($all, booking_ids($r));
+    }
+    $names = [];
+    if ($all) {
+        $all = array_values(array_unique($all));
+        $in = implode(',', array_fill(0, count($all), '?'));
+        foreach (q("SELECT id, name FROM products WHERE shop_id = ? AND id IN ($in)", array_merge([$shopId], $all))->fetchAll() as $p) {
+            $names[(int)$p['id']] = $p['name'];
+        }
+    }
+    foreach ($rows as &$r) {
+        $list = array_values(array_filter(array_map(fn($id) => $names[$id] ?? null, booking_ids($r))));
+        $r['pname'] = $list ? implode(', ', $list) : null;
+    }
+    unset($r);
+    return $rows;
 }
 
 function find_or_create_customer(int $shopId, string $name, string $phone): int

@@ -3,7 +3,7 @@
  * Nâng cấp database. Chạy nhiều lần vẫn an toàn, không xóa dữ liệu.
  * schema.sql = cấu trúc bản 0.1.0; các bước dưới đây nâng lên bản mới nhất.
  */
-const SCHEMA_VERSION = 15;
+const SCHEMA_VERSION = 16;
 
 function mig_column_exists(PDO $pdo, string $table, string $col): bool
 {
@@ -438,6 +438,14 @@ function run_migrations(PDO $pdo): array
         $pdo->exec("INSERT IGNORE INTO product_groups (shop_id, name, sort_order)
                     SELECT shop_id, TRIM(category), 0 FROM products WHERE TRIM(category) <> '' GROUP BY shop_id, TRIM(category)");
         $done[] = 'Nâng database lên phiên bản 15 (chủ tiệm tự tạo nhóm).';
+    }
+
+    if ($ver < 16) {
+        // Một lịch hẹn có thể gồm nhiều dịch vụ (product_id giữ dịch vụ đầu tiên cho lịch cũ)
+        if (!mig_column_exists($pdo, 'bookings', 'product_ids')) {
+            $pdo->exec('ALTER TABLE bookings ADD product_ids VARCHAR(500) DEFAULT NULL AFTER product_id');
+        }
+        $done[] = 'Nâng database lên phiên bản 16 (đặt lịch nhiều dịch vụ).';
     }
 
     $pdo->prepare("REPLACE INTO settings (k, v) VALUES ('schema_version', ?)")->execute([(string)SCHEMA_VERSION]);

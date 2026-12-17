@@ -13,12 +13,13 @@ $month = q(
     [$sid]
 )->fetchColumn();
 $bookings = q(
-    "SELECT b.*, c.name cname, c.phone cphone, p.name pname, u.name sname
+    "SELECT b.*, c.name cname, c.phone cphone, u.name sname
      FROM bookings b JOIN customers c ON c.id = b.customer_id
-     LEFT JOIN products p ON p.id = b.product_id LEFT JOIN users u ON u.id = b.staff_id
+     LEFT JOIN users u ON u.id = b.staff_id
      WHERE b.shop_id = ? AND DATE(b.start_at) = CURDATE() AND b.status <> 'cancelled' ORDER BY b.start_at",
     [$sid]
 )->fetchAll();
+$bookings = bookings_with_services($bookings, $sid);
 $pending = (int)q("SELECT COUNT(*) FROM bookings WHERE shop_id = ? AND status = 'pending' AND start_at >= NOW()", [$sid])->fetchColumn();
 $ind = industry($shop);
 $walkNew = !$support && bookings_merged($shop) ? (int)q("SELECT COUNT(DISTINCT o.id) FROM orders o JOIN order_items oi ON oi.order_id = o.id WHERE o.shop_id = ? AND o.status = 'unpaid' AND oi.is_new = 1", [$sid])->fetchColumn() : 0;
