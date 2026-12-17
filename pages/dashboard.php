@@ -23,11 +23,7 @@ $pending = (int)q("SELECT COUNT(*) FROM bookings WHERE shop_id = ? AND status = 
 $ind = industry($shop);
 $seats = uses_seats($shop) && $shop['table_count'] > 0;
 $word = seat_word($shop);
-$openTables = $seats ? q(
-    "SELECT id, table_no, total, created_at FROM orders WHERE shop_id = ? AND status = 'unpaid' AND table_no IS NOT NULL
-     AND created_at >= NOW() - INTERVAL 1 DAY ORDER BY created_at",
-    [$sid]
-)->fetchAll() : [];
+$openTables = $seats ? open_table_orders($sid) : [];
 $bookLink = base_url() . 'book.php?s=' . urlencode($shop['slug']);
 $isOwner = current_user()['role'] === 'owner';
 $lowStock = !$support ? low_stock_items($sid, 6) : [];
@@ -115,10 +111,11 @@ layout_start('Tổng quan');
     <a class="tbl-box <?= $busy ? 'busy' : '' ?>" href="<?= $busy ? url('order', ['id' => end($busy)['id']]) : url('pos', ['table' => $k]) ?>">
       <b><?= h($word) ?> <?= $i ?></b>
       <span><?= $busy ? money(array_sum(array_column($busy, 'total'))) : 'Trống' ?></span>
+      <?php if ($busy): $since = strtotime($busy[0]['created_at']); ?><small>Từ <?= date(date('Y-m-d', $since) === date('Y-m-d') ? 'H:i' : 'H:i d/m', $since) ?></small><?php endif; ?>
     </a>
   <?php endfor; ?>
 </div>
-<p class="muted">Bấm <?= h(mb_strtolower($word)) ?> trống để tạo đơn. Bấm <?= h(mb_strtolower($word)) ?> có khách để xem, sửa đơn và thu tiền.</p>
+<p class="muted">Bấm <?= h(mb_strtolower($word)) ?> trống để tạo đơn. Bấm <?= h(mb_strtolower($word)) ?> có khách để xem, sửa đơn và thu tiền. <?= h($word) ?> chỉ trống lại khi hóa đơn đã thu tiền, ghi nợ, hủy hoặc chuyển sang <?= h(mb_strtolower($word)) ?> khác.</p>
 <?php endif; ?>
 
 <?php if ($ind['booking'] && $shop['booking_enabled']): ?>

@@ -150,7 +150,7 @@ const INDUSTRIES = [
             'Trà đào' => ['M, L +7000', 'Thêm đào +10000, Thạch +5000', 'Ít đá, Ít đường', 'bar'],
             'Trà sữa trân châu' => ['M, L +7000', 'Trân châu đen +5000, Trân châu trắng +7000, Pudding +8000, Kem cheese +10000', '50% đường, 70% đường, 100% đường, Ít đá, Không đá', 'bar'],
             'Sinh tố bơ' => ['M, L +8000', 'Thêm sữa chua +8000', 'Ít ngọt, Không sữa đặc', 'bar'],
-            'Bánh ngọt' => ['', '', '', 'none'],
+            'Bánh ngọt' => ['', '', '', 'bar'],
         ],
     ],
 

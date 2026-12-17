@@ -10,7 +10,7 @@ $st = $_GET['st'] ?? 'all';
 $st = in_array($st, ['kitchen', 'bar', 'all'], true) ? $st : 'all';
 $stSql = $st === 'all' ? '' : ' AND oi.station = ' . db()->quote($st);
 $base = "FROM order_items oi JOIN orders o ON o.id = oi.order_id
-         WHERE o.shop_id = ? AND o.status <> 'cancelled' AND o.created_at >= NOW() - INTERVAL 12 HOUR";
+         WHERE o.shop_id = ? AND o.status <> 'cancelled' AND oi.prep_at >= NOW() - INTERVAL 12 HOUR";
 
 if (isset($_GET['json'])) {
     header('Content-Type: application/json');
@@ -56,7 +56,7 @@ layout_start('Bếp / Pha chế');
   <a class="<?= $st === 'kitchen' ? 'on' : '' ?>" href="<?= url('kitchen', ['st' => 'kitchen']) ?>">🍳 Bếp (<?= (int)($counts['kitchen'] ?? 0) ?>)</a>
   <a class="<?= $st === 'bar' ? 'on' : '' ?>" href="<?= url('kitchen', ['st' => 'bar']) ?>">🥤 Pha chế (<?= (int)($counts['bar'] ?? 0) ?>)</a>
 </div>
-<div class="card hint noprint">Để màn hình này mở ở bếp hoặc quầy pha chế. Món mới tự hiện (kêu chuông). Làm xong bấm <b>Xong</b>, phục vụ sẽ thấy trên hóa đơn. <button class="btn small" id="enableNotify">Bật chuông</button></div>
+<div class="card hint noprint">Để màn hình này mở ở bếp hoặc quầy pha chế. Món mới tự hiện (kêu chuông). Làm xong bấm <b>Xong</b>, phục vụ sẽ thấy trên hóa đơn. Món đặt là <b>Lấy sẵn</b> trong Thực đơn sẽ không hiện ở đây. <button class="btn small" id="enableNotify">Bật chuông</button></div>
 <p class="muted kempty"<?= $byOrder ? ' hidden' : '' ?>>Không có món nào đang chờ. 🎉</p>
 <div class="kgrid">
 <?php foreach ($byOrder as $oid => $items): $first = $items[0]; $mins = (int)floor(($now - strtotime($first['prep_at'])) / 60); ?>
