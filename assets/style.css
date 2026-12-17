@@ -618,3 +618,11 @@ a.stat{color:var(--ink);text-decoration:none}
 .splitrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 0}
 .splitrow select{width:auto;margin:0}
 .ochip input:focus-visible+span{outline:2px solid var(--pri,#4f46e5);outline-offset:2px}
+/* v1.6.0 nhóm do chủ tiệm tự tạo */
+.glist{border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.grow{display:flex;align-items:center;gap:12px;padding:10px 14px;border-top:1px solid var(--line)}.grow:first-child{border-top:0}
+.grow .grename{display:flex;gap:8px;align-items:center;flex:1;min-width:0;margin:0}.grow .grename input{margin:0;flex:1;min-width:0}
+.grow .gn{width:56px;text-align:right;white-space:nowrap}.grow .gmove{white-space:nowrap}.grow button[disabled]{opacity:.35;cursor:default}
+@media(max-width:600px){.grow{flex-wrap:wrap;gap:8px}.grow .grename{flex-basis:100%}.grow .gn{width:auto;text-align:left;flex:1}}
+.groups .addline input{margin:0;flex:1}.gsuggest{margin-top:14px}.gsuggest .chips{margin-top:6px}.gsuggest .chip{cursor:pointer}
+#catnew{margin-top:6px}

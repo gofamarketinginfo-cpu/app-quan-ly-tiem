@@ -165,7 +165,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect(url('order', ['id' => $oid]));
 }
 
-$products = q('SELECT id, name, price, category, image, barcode, track_stock, stock, min_stock, unit, options FROM products WHERE shop_id = ? AND active = 1 AND is_material = 0 ORDER BY category, name', [$sid])->fetchAll();
+$products = q('SELECT id, name, price, category, image, barcode, track_stock, stock, min_stock, unit, options FROM products p WHERE shop_id = ? AND active = 1 AND is_material = 0 ORDER BY ' . GROUP_ORDER_SQL, [$sid])->fetchAll();
 // Tạo hóa đơn từ lịch hẹn
 $prefill = null;
 if (!empty($_GET['booking'])) {

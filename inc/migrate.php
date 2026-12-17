@@ -3,7 +3,7 @@
  * Nâng cấp database. Chạy nhiều lần vẫn an toàn, không xóa dữ liệu.
  * schema.sql = cấu trúc bản 0.1.0; các bước dưới đây nâng lên bản mới nhất.
  */
-const SCHEMA_VERSION = 14;
+const SCHEMA_VERSION = 15;
 
 function mig_column_exists(PDO $pdo, string $table, string $col): bool
 {
@@ -423,6 +423,21 @@ function run_migrations(PDO $pdo): array
             $pdo->exec('ALTER TABLE orders ADD KEY idx_open_table (shop_id, status, table_no)');
         }
         $done[] = 'Nâng database lên phiên bản 14 (bánh ở quán cà phê báo pha chế, bàn có khách đến khi thanh toán).';
+    }
+
+    if ($ver < 15) {
+        // Nhóm món / dịch vụ do chủ tiệm tự tạo, tự đặt thứ tự (lấy sẵn các nhóm tiệm đang dùng)
+        $pdo->exec("CREATE TABLE IF NOT EXISTS product_groups (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            shop_id INT UNSIGNED NOT NULL,
+            name VARCHAR(60) NOT NULL,
+            sort_order INT NOT NULL DEFAULT 0,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_group (shop_id, name)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        $pdo->exec("INSERT IGNORE INTO product_groups (shop_id, name, sort_order)
+                    SELECT shop_id, TRIM(category), 0 FROM products WHERE TRIM(category) <> '' GROUP BY shop_id, TRIM(category)");
+        $done[] = 'Nâng database lên phiên bản 15 (chủ tiệm tự tạo nhóm).';
     }
 
     $pdo->prepare("REPLACE INTO settings (k, v) VALUES ('schema_version', ?)")->execute([(string)SCHEMA_VERSION]);

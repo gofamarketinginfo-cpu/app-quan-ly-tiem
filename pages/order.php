@@ -164,7 +164,7 @@ $items = q('SELECT * FROM order_items WHERE order_id = ? ORDER BY id', [$id])->f
 $hasNew = (bool)array_filter($items, fn($i) => $i['is_new']);
 $publicLink = base_url() . 'invoice.php?t=' . $o['token'];
 $customer = $o['customer_id'] ? q('SELECT * FROM customers WHERE id = ?', [$o['customer_id']])->fetch() : null;
-$products = $o['status'] === 'unpaid' ? q('SELECT id, name, price FROM products WHERE shop_id = ? AND active = 1 AND is_material = 0 ORDER BY category, name', [$sid])->fetchAll() : [];
+$products = $o['status'] === 'unpaid' ? q('SELECT id, name, price FROM products p WHERE shop_id = ? AND active = 1 AND is_material = 0 ORDER BY ' . GROUP_ORDER_SQL, [$sid])->fetchAll() : [];
 $shop = current_shop();
 layout_start('Hóa đơn ' . $o['code']);
 ?>

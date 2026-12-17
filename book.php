@@ -9,7 +9,7 @@ if (!$shop || !$shop['booking_enabled'] || $shop['status'] !== 'active' || !feat
     exit('Không tìm thấy trang đặt lịch.');
 }
 $sid = (int)$shop['id'];
-$services = q('SELECT id, name, price, duration_min, image, description FROM products WHERE shop_id = ? AND active = 1 AND is_service = 1 AND is_material = 0 ORDER BY category, name', [$sid])->fetchAll();
+$services = q('SELECT id, name, price, duration_min, image, description FROM products p WHERE shop_id = ? AND active = 1 AND is_service = 1 AND is_material = 0 ORDER BY ' . GROUP_ORDER_SQL, [$sid])->fetchAll();
 $staffList = q('SELECT id, name FROM users WHERE shop_id = ? AND active = 1 AND bookable = 1 ORDER BY name', [$sid])->fetchAll();
 $serviceById = array_column($services, null, 'id');
 $staffIds = array_map('intval', array_column($staffList, 'id'));
