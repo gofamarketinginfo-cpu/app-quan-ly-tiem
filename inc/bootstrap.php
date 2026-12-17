@@ -5,7 +5,7 @@ date_default_timezone_set('Asia/Ho_Chi_Minh');
 mb_internal_encoding('UTF-8');
 
 define('APP_ROOT', dirname(__DIR__));
-define('APP_VERSION', '1.8.0');
+define('APP_VERSION', '1.8.1');
 // Ảnh tải lên: dung lượng tối đa và cạnh dài nhất sau khi thu nhỏ
 const IMG_MAX_BYTES = 3 * 1024 * 1024;
 const IMG_MAX_SIDE = 800;
@@ -659,6 +659,17 @@ function slugify(string $s): string
 function uses_seats(?array $shop = null): bool
 {
     return feature('tables', $shop) || feature('qr', $shop);
+}
+
+/** Tên gọi nơi kinh doanh theo ngành, dùng ở trang khách xem (VD: "phòng khám", "tiệm"). */
+function place_word(?array $shop = null): string
+{
+    $k = (string)(($shop ?? current_shop())['industry'] ?? '');
+    $k = INDUSTRY_ALIASES[$k] ?? $k;
+    return [
+        'clinic' => 'phòng khám', 'gym' => 'phòng tập', 'hair' => 'tiệm', 'nail' => 'tiệm', 'spa' => 'tiệm',
+        'vehicles' => 'tiệm', 'restaurant' => 'quán', 'cafe' => 'quán',
+    ][$k] ?? 'cửa hàng';
 }
 
 function seat_word(?array $shop = null): string

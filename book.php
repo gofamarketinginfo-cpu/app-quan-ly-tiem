@@ -9,12 +9,13 @@ if (!$shop || !$shop['booking_enabled'] || $shop['status'] !== 'active' || !feat
     exit('Không tìm thấy trang đặt lịch.');
 }
 $sid = (int)$shop['id'];
+$place = place_word($shop);
 $services = q('SELECT id, name, price, duration_min, image, description FROM products p WHERE shop_id = ? AND active = 1 AND is_service = 1 AND is_material = 0 ORDER BY ' . GROUP_ORDER_SQL, [$sid])->fetchAll();
 $staffList = q('SELECT id, name FROM users WHERE shop_id = ? AND active = 1 AND bookable = 1 ORDER BY name', [$sid])->fetchAll();
 $serviceById = array_column($services, null, 'id');
 $staffIds = array_map('intval', array_column($staffList, 'id'));
 
-/** Lấy danh sách dịch vụ khách chọn ("3,5,7"), chỉ giữ dịch vụ có thật của quán, tối đa 10. */
+/** Lấy danh sách dịch vụ khách chọn ("3,5,7"), chỉ giữ dịch vụ có thật của tiệm, tối đa 10. */
 function pick_services(string $raw, array $serviceById): array
 {
     $ids = array_values(array_unique(array_filter(array_map('intval', explode(',', $raw)))));
@@ -61,11 +62,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (post('website') !== '') {
         $error = 'Yêu cầu không hợp lệ.'; // bẫy bot
     } elseif (count($_SESSION['book_count']) >= 5 || attempts_count('book', $sid . '|' . client_ip(), 60) >= 5) {
-        $error = 'Bạn đã đặt quá nhiều lịch. Vui lòng gọi trực tiếp cho quán.';
+        $error = 'Bạn đã đặt quá nhiều lịch. Vui lòng gọi trực tiếp cho ' . $place . '.';
     } elseif (valid_phone($phone) && (int)q(
         "SELECT COUNT(*) FROM bookings b JOIN customers c ON c.id = b.customer_id
          WHERE b.shop_id = ? AND c.phone = ? AND b.status = 'pending' AND b.start_at >= NOW()", [$sid, $phone])->fetchColumn() >= 3) {
-        $error = 'Số điện thoại này đang có 3 lịch chờ xác nhận. Vui lòng chờ quán xác nhận hoặc gọi trực tiếp cho quán.';
+        $error = 'Số điện thoại này đang có 3 lịch chờ xác nhận. Vui lòng chờ ' . $place . ' xác nhận hoặc gọi trực tiếp cho ' . $place . '.';
     } elseif (mb_strlen($name) < 2) {
         $error = 'Vui lòng nhập họ tên.';
         $errField = 'name';
@@ -76,7 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Vui lòng chọn dịch vụ, ngày và giờ.';
         $errField = valid_date($date) ? null : 'date';
     } elseif (bookings_this_month($sid) >= limit_of('bookings_month', $shop)) {
-        $error = 'Quán tạm thời không nhận thêm lịch online. Vui lòng gọi trực tiếp cho quán.';
+        $error = mb_convert_case(mb_substr($place, 0, 1), MB_CASE_UPPER) . mb_substr($place, 1) . ' tạm thời không nhận thêm lịch online. Vui lòng gọi trực tiếp cho ' . $place . '.';
     } else {
         $dur = max((int)$shop['slot_minutes'], services_duration($ids, $serviceById));
         if (!in_array($time, free_slots($shop, $date, $dur, $staff), true)) {
@@ -95,6 +96,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
             $_SESSION['book_count'][] = time();
             attempt_add('book', $sid . '|' . client_ip());
+            // Nhớ tên + SĐT để khách bấm "Đặt lịch khác" không phải gõ lại
+            $_SESSION['book_who'] = ['name' => $name, 'phone' => $phone];
             $done = ['service' => implode(', ', array_map(fn($id) => $serviceById[$id]['name'], $ids)), 'when' => date('H:i d/m/Y', strtotime($start))];
         }
     }
@@ -117,11 +120,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <div class="done-ico">✓</div>
     <h2>Đặt lịch thành công!</h2>
     <p><b><?= h($done['service']) ?></b> lúc <b><?= h($done['when']) ?></b></p>
-    <p class="muted">Quán sẽ liên hệ để xác nhận. Cần đổi lịch vui lòng gọi <?= h($shop['phone']) ?>.</p>
-    <?php if ($shop['phone']): ?><a class="btn" href="<?= h(zalo_link($shop['phone'])) ?>">Nhắn Zalo cho quán</a><?php endif; ?>
+    <p class="muted"><?= h(mb_convert_case(mb_substr($place, 0, 1), MB_CASE_UPPER) . mb_substr($place, 1)) ?> sẽ liên hệ để xác nhận.<?php if ($shop['phone']): ?> Cần đổi lịch vui lòng gọi <?= h($shop['phone']) ?>.<?php endif; ?></p>
+    <div class="done-btns">
+      <a class="btn" href="book.php?s=<?= h(rawurlencode($slug)) ?>">+ Đặt lịch khác</a>
+      <?php if ($shop['phone']): ?><a class="btn alt" href="<?= h(zalo_link($shop['phone'])) ?>">Nhắn Zalo cho <?= h($place) ?></a><?php endif; ?>
+    </div>
   </div>
 <?php elseif (!$services): ?>
-  <div class="card c"><p>Quán chưa mở đặt lịch online. Vui lòng gọi <?= h($shop['phone']) ?>.</p></div>
+  <div class="card c"><p><?= h(mb_convert_case(mb_substr($place, 0, 1), MB_CASE_UPPER) . mb_substr($place, 1)) ?> chưa mở đặt lịch online. Vui lòng gọi <?= h($shop['phone']) ?>.</p></div>
 <?php else: ?>
   <?php if ($error): form_error($error, $errField ?? null); ?><div class="flash err"><?= h($error) ?></div><?php endif; ?>
   <form method="post" class="card" id="bf">
@@ -153,8 +159,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <div class="label">Chọn giờ</div>
     <div id="slots" class="slots"><span class="muted">Chọn dịch vụ để xem giờ trống.</span></div>
     <input type="hidden" name="time" id="time" required>
-    <label>Họ tên<input name="name" required value="<?= h(post('name')) ?>"></label>
-    <label>Số điện thoại<input name="phone" inputmode="tel" required value="<?= h(post('phone')) ?>"></label>
+    <?php $who = $_SESSION['book_who'] ?? []; ?>
+    <label>Họ tên<input name="name" required value="<?= h(post('name') ?: ($who['name'] ?? '')) ?>"></label>
+    <label>Số điện thoại<input name="phone" inputmode="tel" required value="<?= h(post('phone') ?: ($who['phone'] ?? '')) ?>"></label>
     <label>Ghi chú<input name="note" value="<?= h(post('note')) ?>"></label>
     <button class="btn full">Đặt lịch</button>
   </form>
