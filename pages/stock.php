@@ -82,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $p = q('SELECT id, name, cost FROM products WHERE id = ? AND shop_id = ? AND track_stock = 1', [(int)post('product_id'), $sid])->fetch();
         $qty = qty_parse(post('qty'));
         if (!$p || $qty <= 0) {
-            flash('Chọn mặt hàng và nhập số lượng.', 'err');
+            flash('Chọn mặt hàng và nhập số lượng.', 'err', $p ? 'qty' : 'product_id');
             redirect(url('stock', ['tab' => 'out']));
         }
         $note = mb_substr(post('reason') . (post('note') !== '' ? ': ' . post('note') : ''), 0, 255);

@@ -45,7 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             q('INSERT INTO recipes (shop_id, product_id, material_id, qty) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE qty = VALUES(qty)', [$sid, $id, $mid, $rq]);
             flash('Đã lưu định lượng.');
         } else {
-            flash('Chọn ' . mb_strtolower(material_word()) . ' và nhập số lượng lớn hơn 0.', 'err');
+            flash('Chọn ' . mb_strtolower(material_word()) . ' và nhập số lượng lớn hơn 0.', 'err', $mid ? 'qty' : 'material_id');
         }
         redirect(url('products', ['edit' => $id]) . '#recipe');
     }
@@ -78,18 +78,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $pkgDays = $pkgOn ? max(0, min(3650, (int)post('pkg_days'))) : 0;
     $pkgSvc = $pkgOn && $pkgSes > 0 && (int)post('pkg_service_id') ? (int)post('pkg_service_id') : null;
     if ($pkgOn && !$pkgSes && !$pkgDays) {
-        flash('Gói cần có số buổi hoặc số ngày hiệu lực.', 'err');
+        flash('Gói cần có số buổi hoặc số ngày hiệu lực.', 'err', ['pkg_sessions', 'pkg_days']);
         redirect(url('products', $id ? ['edit' => $id] : []));
     }
     if ($pkgOn) {
         $isService = 0;
     }
     if ($barcode && q('SELECT 1 FROM products WHERE shop_id = ? AND barcode = ? AND id <> ?', [$sid, $barcode, $id])->fetch()) {
-        flash('Mã vạch ' . $barcode . ' đã gắn cho mục khác.', 'err');
+        flash('Mã vạch ' . $barcode . ' đã gắn cho mục khác.', 'err', 'barcode');
         redirect(url('products', $id ? ['edit' => $id] : []));
     }
     if ($name === '') {
-        flash('Vui lòng nhập tên.', 'err');
+        flash('Vui lòng nhập tên.', 'err', 'name');
         redirect(url('products', $id ? ['edit' => $id] : []));
     }
     if (!$old && $count >= $limit) {
@@ -101,7 +101,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $image = $old['image'] ?? null;
     [$uploaded, $err] = save_upload($_FILES['photo'] ?? [], $sid);
     if ($err) {
-        flash($err, 'err');
+        flash($err . ' Các thông tin khác vẫn giữ nguyên, chỉ cần chọn lại ảnh.', 'err', 'photo');
         redirect(url('products', $id ? ['edit' => $id] : []));
     }
     $choice = post('preset');

@@ -5,7 +5,7 @@ date_default_timezone_set('Asia/Ho_Chi_Minh');
 mb_internal_encoding('UTF-8');
 
 define('APP_ROOT', dirname(__DIR__));
-define('APP_VERSION', '1.5.0');
+define('APP_VERSION', '1.5.1');
 // Ảnh tải lên: dung lượng tối đa và cạnh dài nhất sau khi thu nhỏ
 const IMG_MAX_BYTES = 3 * 1024 * 1024;
 const IMG_MAX_SIDE = 800;
@@ -161,19 +161,107 @@ function base_url(): string
 
 function redirect(string $to): void
 {
+    // Dữ liệu form giữ lại thuộc về trang sẽ chuyển tới
+    if (!empty($GLOBALS['qlq_old_set']) && !empty($_SESSION['old_input'])) {
+        $u = parse_url($to);
+        parse_str($u['query'] ?? '', $qs);
+        $path = $u['path'] ?? '';
+        $_SESSION['old_input']['page'] = ($path === '' ? basename($_SERVER['SCRIPT_NAME'] ?? '') : basename($path)) . '|' . (string)($qs['p'] ?? $qs['a'] ?? '');
+    }
     header('Location: ' . $to);
     exit;
 }
 
-function flash(?string $msg = null, string $type = 'ok')
+function flash(?string $msg = null, string $type = 'ok', $fields = null)
 {
     if ($msg !== null) {
         $_SESSION['flash'][] = [$type, $msg];
+        // Báo lỗi khi gửi form: giữ lại những gì đã nhập để trang sau điền lại, chỉ rõ ô sai
+        if ($type === 'err' && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+            $_SESSION['old_input'] = form_snapshot($msg, $fields);
+            $GLOBALS['qlq_old_set'] = true;
+        }
         return null;
     }
     $out = $_SESSION['flash'] ?? [];
     unset($_SESSION['flash']);
     return $out;
+}
+
+/** Dữ liệu form vừa gửi (bỏ mật khẩu, mã bảo mật) + ô bị sai. */
+function form_snapshot(string $msg = '', $fields = null): array
+{
+    $data = [];
+    $walk = function ($v, string $key) use (&$walk, &$data) {
+        if (is_array($v)) {
+            if (array_keys($v) === range(0, count($v) - 1) && !array_filter($v, 'is_array')) {
+                $data[$key . '[]'] = array_map('strval', $v);
+                return;
+            }
+            foreach ($v as $k => $vv) {
+                $walk($vv, $key . '[' . $k . ']');
+            }
+            return;
+        }
+        $data[$key] = mb_substr((string)$v, 0, 20000);
+    };
+    foreach ($_POST as $k => $v) {
+        $k = (string)$k;
+        if ($k === '_csrf' || $k === '_fi' || $k === 'current' || stripos($k, 'pass') !== false || stripos($k, 'website') !== false) {
+            continue;
+        }
+        $walk($v, $k);
+    }
+    // $fields: 'ten_o' | ['o1', 'o2'] | ['o1' => 'lỗi riêng của ô 1', ...]
+    $names = [];
+    $msgs = [];
+    foreach ((array)$fields as $k => $v) {
+        if (is_string($k)) {
+            $names[] = $k;
+            $msgs[$k] = (string)$v;
+        } else {
+            $names[] = (string)$v;
+        }
+    }
+    return [
+        'data' => $data,
+        'fields' => $names,
+        'msgs' => (object)$msgs,
+        'msg' => $msg,
+        'fi' => isset($_POST['_fi']) ? (int)$_POST['_fi'] : null,
+        'page' => basename($_SERVER['SCRIPT_NAME'] ?? '') . '|' . (string)($_GET['p'] ?? $_GET['a'] ?? ''),
+    ];
+}
+
+/** Trang tự hiện lại form khi lỗi (không chuyển trang): đánh dấu ô sai. */
+function form_error(string $msg, $fields = null): void
+{
+    $GLOBALS['qlq_old'] = form_snapshot($msg, $fields);
+}
+
+/** Dữ liệu cần điền lại vào form trên trang này (chỉ dùng 1 lần). */
+function old_input(): ?array
+{
+    static $old = false;
+    if ($old !== false) {
+        return $old;
+    }
+    $old = $GLOBALS['qlq_old'] ?? null;
+    if (!$old && !empty($_SESSION['old_input'])) {
+        $o = $_SESSION['old_input'];
+        unset($_SESSION['old_input']);
+        $here = basename($_SERVER['SCRIPT_NAME'] ?? '') . '|' . (string)($_GET['p'] ?? $_GET['a'] ?? '');
+        $old = ($o['page'] ?? '') === $here ? $o : null;
+    }
+    return $old ?: null;
+}
+
+/** Script điền lại form + tô đỏ ô sai. Gọi trước </body>. */
+function form_keep_script(): string
+{
+    $old = old_input();
+    $js = $old ? '<script>window.QLQ_OLD=' . json_encode($old, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';</script>' : '';
+    return $js . '<script src="assets/form.js?v=' . APP_VERSION . '"></script>';
 }
 
 function csrf_token(): string

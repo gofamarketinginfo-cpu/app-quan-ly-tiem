@@ -11,13 +11,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $phone = normalize_phone(post('phone'));
     $pass = (string)($_POST['password'] ?? '');
 
-    if (!isset(INDUSTRIES[$ind])) $errors[] = 'Vui lòng chọn ngành nghề của tiệm.';
-    if (mb_strlen($shopName) < 2) $errors[] = 'Vui lòng nhập tên tiệm.';
-    if (mb_strlen($owner) < 2) $errors[] = 'Vui lòng nhập tên chủ tiệm.';
-    if (!valid_phone($phone)) $errors[] = 'Số điện thoại không hợp lệ.';
-    if (strlen($pass) < 6) $errors[] = 'Mật khẩu cần ít nhất 6 ký tự.';
+    if (!isset(INDUSTRIES[$ind])) $errors['industry'] = 'Vui lòng chọn ngành nghề của tiệm.';
+    if (mb_strlen($shopName) < 2) $errors['shop_name'] = 'Vui lòng nhập tên tiệm.';
+    if (mb_strlen($owner) < 2) $errors['owner_name'] = 'Vui lòng nhập tên chủ tiệm.';
+    if (!valid_phone($phone)) $errors['phone'] = 'Số điện thoại không hợp lệ (cần 10 số, bắt đầu bằng 0).';
+    if (strlen($pass) < 6) $errors['password'] = 'Mật khẩu cần ít nhất 6 ký tự.';
     if (!$errors && q('SELECT 1 FROM users WHERE phone = ?', [$phone])->fetch()) {
-        $errors[] = 'Số điện thoại này đã được đăng ký. Hãy đăng nhập.';
+        $errors['phone'] = 'Số điện thoại này đã được đăng ký. Hãy đăng nhập.';
+    }
+    if ($errors) {
+        // Giữ nguyên thông tin đã nhập, chỉ rõ ô sai (mật khẩu vì an toàn phải nhập lại)
+        form_error(reset($errors), $errors);
     }
 
     if (!$errors) {

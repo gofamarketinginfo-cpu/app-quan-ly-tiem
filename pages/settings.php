@@ -13,10 +13,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!isset(INDUSTRIES[$industry])) {
         $industry = $shop['industry'];
     }
-    if ($name === '' || !preg_match('/^\d{2}:\d{2}$/', $open) || !preg_match('/^\d{2}:\d{2}$/', $close) || $open >= $close) {
-        flash('Kiểm tra lại tên quán và giờ mở/đóng cửa.', 'err');
+    if ($name === '') {
+        flash('Vui lòng nhập tên tiệm.', 'err', 'name');
+    } elseif (!preg_match('/^\d{2}:\d{2}$/', $open) || !preg_match('/^\d{2}:\d{2}$/', $close) || $open >= $close) {
+        flash('Giờ mở cửa phải trước giờ đóng cửa.', 'err', ['open_time', 'close_time']);
     } elseif ($bin !== '' && !isset(BANKS[$bin])) {
-        flash('Ngân hàng không hợp lệ.', 'err');
+        flash('Ngân hàng không hợp lệ.', 'err', 'bank_bin');
     } else {
         $holder = mb_strtoupper(post('bank_holder'));
         if (is_support_mode()) {

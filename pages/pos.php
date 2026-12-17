@@ -41,7 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($discount > $maxDisc) {
         $pct = (int)current_shop()['staff_max_discount'];
         flash($pct > 0 ? 'Nhân viên chỉ được giảm tối đa ' . $pct . '% (' . money($maxDisc) . ') cho hóa đơn này. Muốn giảm nhiều hơn, nhờ chủ tiệm.'
-            : 'Nhân viên không được giảm giá. Muốn giảm giá, nhờ chủ tiệm.', 'err');
+            : 'Nhân viên không được giảm giá. Muốn giảm giá, nhờ chủ tiệm.', 'err', 'discount');
         redirect(url('pos'));
     }
     $total = $subtotal - $discount;
@@ -59,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $dueRaw = str_replace('T', ' ', (string)post('due_at'));
         $dueAt = preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', $dueRaw) ? $dueRaw . ':00' : null;
         if (!$dueAt) {
-            flash('Chọn ngày giờ giao / hẹn trả.', 'err');
+            flash('Chọn ngày giờ giao / hẹn trả.', 'err', 'due_at');
             redirect(url('pos'));
         }
     }
@@ -68,20 +68,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $phone = normalize_phone(post('customer_phone'));
     if ($phone !== '') {
         if (!valid_phone($phone)) {
-            flash('Số điện thoại khách không hợp lệ.', 'err');
+            flash('Số điện thoại khách không hợp lệ (cần 10 số, bắt đầu bằng 0). Sửa lại ô này rồi bấm Lưu.', 'err', 'customer_phone');
             redirect(url('pos'));
         }
         $customerId = find_or_create_customer($sid, post('customer_name'), $phone);
     }
     if (($isDebt || $isDelivery) && !$customerId) {
-        flash(($isDebt ? 'Ghi nợ' : 'Đơn giao sau') . ' cần nhập số điện thoại khách.', 'err');
+        flash(($isDebt ? 'Ghi nợ' : 'Đơn giao sau') . ' cần nhập số điện thoại khách.', 'err', 'customer_phone');
         redirect(url('pos'));
     }
     if ($status === 'paid' && $deposit > 0) {
         $deposit = 0;
     }
     if (($hasPkgSale || $pkgUses) && !$customerId) {
-        flash('Bán gói / trừ buổi cần nhập số điện thoại khách.', 'err');
+        flash('Bán gói / trừ buổi cần nhập số điện thoại khách.', 'err', 'customer_phone');
         redirect(url('pos'));
     }
     foreach ($pkgUses as [$k, $qty]) {
@@ -173,6 +173,32 @@ if (!empty($_GET['booking'])) {
         'SELECT b.id, b.product_id, c.name, c.phone FROM bookings b JOIN customers c ON c.id = b.customer_id WHERE b.id = ? AND b.shop_id = ?',
         [(int)$_GET['booking'], $sid]
     )->fetch() ?: null;
+}
+// Báo lỗi lúc lưu: dựng lại giỏ hàng vừa chọn để không phải chọn lại từ đầu
+$restoreCart = [];
+$oldItems = json_decode((string)(old_input()['data']['items'] ?? ''), true);
+if (is_array($oldItems)) {
+    foreach (array_slice($oldItems, 0, 200) as $it) {
+        $qty = max(1, min(999, (int)($it['qty'] ?? 1)));
+        if (!empty($it['pkg'])) {
+            $k = q('SELECT k.*, s.name sname FROM customer_packages k LEFT JOIN products s ON s.id = k.service_id WHERE k.id = ? AND k.shop_id = ?', [(int)$it['pkg'], $sid])->fetch();
+            if ($k) {
+                $left = (int)$k['sessions_total'] > 0 ? max(0, (int)$k['sessions_total'] - (int)$k['sessions_used']) : 0;
+                $restoreCart[] = ['key' => 'p' . $k['id'], 'name' => ($k['sname'] ?: 'Dịch vụ') . ' (trừ gói)', 'price' => 0, 'qty' => $qty, 'pkg' => (int)$k['id'], 'max' => $left];
+            }
+            continue;
+        }
+        $p = q('SELECT id, name, price, pkg_sessions, pkg_days, options FROM products WHERE id = ? AND shop_id = ? AND active = 1 AND is_material = 0', [(int)($it['id'] ?? 0), $sid])->fetch();
+        if (!$p) {
+            continue;
+        }
+        if (has_options($p) && !empty($it['opt'])) {
+            [$lname, $lprice, $lnote] = opt_apply($p, $it['opt']);
+            $restoreCart[] = ['key' => $p['id'] . '#' . rawurlencode(json_encode($it['opt'])), 'name' => $lname, 'price' => (int)$lprice, 'qty' => $qty, 'opt' => $it['opt'], 'note' => (string)$lnote];
+        } else {
+            $restoreCart[] = ['key' => (string)$p['id'], 'name' => $p['name'], 'price' => (int)$p['price'], 'qty' => $qty];
+        }
+    }
 }
 $ind = industry();
 $tableCount = (int)current_shop()['table_count'];
@@ -355,6 +381,15 @@ layout_start('Bán hàng');
   document.getElementById('scanbtn').onclick = function () {
     qlqScan(function (code) { if (!byCode(code)) alert('Không tìm thấy sản phẩm có mã ' + code + '. Vào Sản phẩm để gắn mã vạch.'); return true; });
   };
+  <?php if ($restoreCart): ?>
+  // Chạy sau khi các ô khác đã được điền lại
+  document.addEventListener('DOMContentLoaded', function () {
+    <?= json_encode($restoreCart, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>.forEach(function (r) {
+      cart[r.key] = {name: r.name, price: r.price, qty: r.qty, pkg: r.pkg || 0, max: r.max || 0, opt: r.opt || null, note: r.note || ''};
+    });
+    modeUi(); render();
+  });
+  <?php endif; ?>
   <?php if ($prefill && $prefill['product_id']):
       foreach ($products as $p) if ($p['id'] == $prefill['product_id']): ?>
   add('<?= (int)$p['id'] ?>', <?= json_encode($p['name']) ?>, <?= (int)$p['price'] ?>);
