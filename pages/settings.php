@@ -115,6 +115,12 @@ layout_start('Cài đặt');
 
   <?php if ($ind['booking']): ?>
   <h3 class="wide">Đặt lịch online</h3>
+  <?php $bookLink = base_url() . 'book.php?s=' . urlencode($shop['slug']); ?>
+  <div class="wide">
+    <b>Link đặt lịch online của tiệm</b>
+    <div class="copy"><input readonly value="<?= h($bookLink) ?>" onclick="this.select()"><a class="btn small" target="_blank" href="<?= h($bookLink) ?>">Mở</a></div>
+    <p class="muted small" style="margin:6px 0 8px"><?= $shop['booking_enabled'] ? 'Gửi link này cho khách hoặc gắn vào Zalo OA, Facebook, Google Maps.' : 'Đặt lịch online đang tắt: khách mở link sẽ không đặt được. Bật ở ô "Cho khách đặt lịch online" bên dưới.' ?></p>
+  </div>
   <label>Giờ mở cửa<input type="time" name="open_time" value="<?= h(substr($shop['open_time'], 0, 5)) ?>"></label>
   <label>Giờ đóng cửa<input type="time" name="close_time" value="<?= h(substr($shop['close_time'], 0, 5)) ?>"></label>
   <label>Khoảng cách khung giờ

@@ -24,7 +24,6 @@ $ind = industry($shop);
 $seats = uses_seats($shop) && $shop['table_count'] > 0;
 $word = seat_word($shop);
 $openTables = $seats ? open_table_orders($sid) : [];
-$bookLink = base_url() . 'book.php?s=' . urlencode($shop['slug']);
 $isOwner = current_user()['role'] === 'owner';
 $lowStock = !$support ? low_stock_items($sid, 6) : [];
 $expSoon = $isOwner && !$support ? expiring_items($sid) : [];
@@ -116,14 +115,6 @@ layout_start('Tổng quan');
   <?php endfor; ?>
 </div>
 <p class="muted">Bấm <?= h(mb_strtolower($word)) ?> trống để tạo đơn. Bấm <?= h(mb_strtolower($word)) ?> có khách để xem, sửa đơn và thu tiền. <?= h($word) ?> chỉ trống lại khi hóa đơn đã thu tiền, ghi nợ, hủy hoặc chuyển sang <?= h(mb_strtolower($word)) ?> khác.</p>
-<?php endif; ?>
-
-<?php if ($ind['booking'] && $shop['booking_enabled']): ?>
-<div class="card">
-  <b>Link đặt lịch online của quán</b>
-  <div class="copy"><input readonly value="<?= h($bookLink) ?>" onclick="this.select()"><a class="btn small" target="_blank" href="<?= h($bookLink) ?>">Mở</a></div>
-  <p class="muted">Gửi link này cho khách hoặc gắn vào Zalo OA, Facebook, Google Maps.</p>
-</div>
 <?php endif; ?>
 
 <?php if ($ind['booking'] && !$support): ?>
