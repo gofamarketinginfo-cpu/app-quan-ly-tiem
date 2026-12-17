@@ -31,6 +31,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $maxDisc = max(0, min(100, (int)post('staff_max_discount', (string)$shop['staff_max_discount'])));
         $canRemove = post('staff_can_remove', $shop['staff_can_remove'] ? '1' : '0') === '1' ? 1 : 0;
         $paper = in_array(post('paper'), ['a6', '80', '58'], true) ? post('paper') : $shop['paper'];
+        $shiftOn = post('shift_enabled', $shop['shift_enabled'] ? '1' : '0') === '1' ? 1 : 0;
+        if ($shiftOn !== (int)$shop['shift_enabled']) {
+            log_activity('settings', ($shiftOn ? 'Bật' : 'Tắt') . ' mục Chốt ca');
+            q('UPDATE shops SET shift_enabled = ? WHERE id = ?', [$shiftOn, $shop['id']]);
+        }
         if ($maxDisc !== (int)$shop['staff_max_discount'] || $canRemove !== (int)$shop['staff_can_remove']) {
             log_activity('settings', 'Quyền nhân viên: giảm giá tối đa ' . $maxDisc . '%, ' . ($canRemove ? 'được' : 'không được') . ' bớt / xóa món');
         }
@@ -135,6 +140,12 @@ layout_start('Cài đặt');
     <select name="staff_can_remove"><option value="1" <?= $shop['staff_can_remove'] ? 'selected' : '' ?>>Được phép (có ghi nhật ký)</option><option value="0" <?= !$shop['staff_can_remove'] ? 'selected' : '' ?>>Không được, chỉ chủ tiệm</option></select>
   </label>
   <p class="wide muted small" style="margin:0">Mọi lần giảm giá, bớt món, hủy hóa đơn, đổi giá đều được ghi vào <a href="<?= url('log') ?>">Nhật ký hoạt động</a> (ai làm, lúc nào). Chỉ chủ tiệm xem được nhật ký.</p>
+
+  <h3 class="wide">Chốt ca (đối chiếu tiền cuối ca)</h3>
+  <label>Dùng mục Chốt ca
+    <select name="shift_enabled"><option value="1" <?= $shop['shift_enabled'] ? 'selected' : '' ?>>Bật</option><option value="0" <?= !$shop['shift_enabled'] ? 'selected' : '' ?>>Tắt (ẩn khỏi menu)</option></select>
+  </label>
+  <p class="muted small" style="align-self:end;margin:0 0 10px">Nên bật khi có nhân viên giữ tiền hoặc chia nhiều ca: cuối ca đếm tiền trong két, app báo dư hay thiếu. Tự bán, tự giữ tiền thì có thể tắt cho menu gọn. Tắt không ảnh hưởng doanh thu, hóa đơn hay lịch sử chốt ca đã lưu.</p>
 
   <h3 class="wide">In hóa đơn</h3>
   <label>Khổ giấy

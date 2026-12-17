@@ -108,6 +108,13 @@ function expiring_items(int $sid, int $days = 30): array
     )->fetchAll();
 }
 
+/** Tiệm có dùng mục Chốt ca không (chủ tiệm bật / tắt trong Cài đặt). */
+function shift_enabled(?array $shop = null): bool
+{
+    $shop = $shop ?? current_shop();
+    return !$shop || !isset($shop['shift_enabled']) || (int)$shop['shift_enabled'] === 1;
+}
+
 /** Ca đang mở của tiệm (mỗi tiệm 1 ca tại một thời điểm). */
 function open_shift(int $sid): ?array
 {
