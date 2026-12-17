@@ -275,6 +275,7 @@ function layout_end(): void
   </div>
 </div>
 <?php endif; ?>
+<?= form_keep_script() ?>
 </body>
 </html>
 <?php

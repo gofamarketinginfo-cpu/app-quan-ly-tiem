@@ -77,11 +77,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $ref = $hasRef ? mb_strtoupper(trim(mb_substr(post('ref'), 0, 30))) : '';
         $back = $rec ? url('records', ['id' => $rec['id'], 'edit' => 1]) : url('records', ['new' => 1]);
         if (!$rec && !valid_phone($phone)) {
-            flash('Nhập số điện thoại ' . mb_strtolower($cword) . ' (10 số).', 'err');
+            flash('Nhập số điện thoại ' . mb_strtolower($cword) . ' (10 số, bắt đầu bằng 0).', 'err', 'phone');
             redirect($back);
         }
         if ($hasRef && plate_key($ref) === '') {
-            flash('Nhập ' . mb_strtolower($type['ref'][0]) . '.', 'err');
+            flash('Nhập ' . mb_strtolower($type['ref'][0]) . '.', 'err', 'ref');
             redirect($back);
         }
         if ($ref !== '') {

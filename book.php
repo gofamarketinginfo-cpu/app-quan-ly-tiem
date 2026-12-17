@@ -54,16 +54,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         "SELECT COUNT(*) FROM bookings b JOIN customers c ON c.id = b.customer_id
          WHERE b.shop_id = ? AND c.phone = ? AND b.status = 'pending' AND b.start_at >= NOW()", [$sid, $phone])->fetchColumn() >= 3) {
         $error = 'Số điện thoại này đang có 3 lịch chờ xác nhận. Vui lòng chờ quán xác nhận hoặc gọi trực tiếp cho quán.';
-    } elseif (mb_strlen($name) < 2 || !valid_phone($phone)) {
-        $error = 'Vui lòng nhập họ tên và số điện thoại hợp lệ.';
+    } elseif (mb_strlen($name) < 2) {
+        $error = 'Vui lòng nhập họ tên.';
+        $errField = 'name';
+    } elseif (!valid_phone($phone)) {
+        $error = 'Số điện thoại không hợp lệ (cần 10 số, bắt đầu bằng 0).';
+        $errField = 'phone';
     } elseif (!isset($serviceById[$pid]) || !valid_date($date) || !preg_match('/^\d{2}:\d{2}$/', $time)) {
         $error = 'Vui lòng chọn dịch vụ, ngày và giờ.';
+        $errField = valid_date($date) ? null : 'date';
     } elseif (bookings_this_month($sid) >= limit_of('bookings_month', $shop)) {
         $error = 'Quán tạm thời không nhận thêm lịch online. Vui lòng gọi trực tiếp cho quán.';
     } else {
         $dur = max((int)$shop['slot_minutes'], (int)$serviceById[$pid]['duration_min']);
         if (!in_array($time, free_slots($shop, $date, $dur, $staff), true)) {
-            $error = 'Khung giờ này vừa có người đặt. Vui lòng chọn giờ khác.';
+            $error = 'Khung giờ này vừa có người đặt. Vui lòng chọn giờ khác. Thông tin bạn nhập vẫn được giữ nguyên.';
         } else {
             $start = $date . ' ' . $time . ':00';
             $end = date('Y-m-d H:i:s', strtotime($start) + $dur * 60);
@@ -106,7 +111,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <?php elseif (!$services): ?>
   <div class="card c"><p>Quán chưa mở đặt lịch online. Vui lòng gọi <?= h($shop['phone']) ?>.</p></div>
 <?php else: ?>
-  <?php if ($error): ?><div class="flash err"><?= h($error) ?></div><?php endif; ?>
+  <?php if ($error): form_error($error, $errField ?? null); ?><div class="flash err"><?= h($error) ?></div><?php endif; ?>
   <form method="post" class="card" id="bf">
     <?= csrf_field() ?>
     <input type="hidden" name="s" value="<?= h($slug) ?>">
@@ -141,7 +146,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <script>
   (function () {
     var p = document.getElementById('product'), d = document.getElementById('date'), st = document.getElementById('staff'),
-        box = document.getElementById('slots'), t = document.getElementById('time');
+        box = document.getElementById('slots'), t = document.getElementById('time'), keepT = <?= json_encode($error ? post('time') : '') ?>;
     function load() {
       t.value = '';
       if (!p.value || !d.value) { box.innerHTML = '<span class="muted">Chọn dịch vụ để xem giờ trống.</span>'; return; }
@@ -154,6 +159,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           var b = document.createElement('button'); b.type = 'button'; b.textContent = h; b.className = 'slot';
           b.onclick = function () { box.querySelectorAll('.slot').forEach(function (x) { x.classList.remove('on'); }); b.classList.add('on'); t.value = h; };
           box.appendChild(b);
+          if (keepT && h === keepT) { b.classList.add('on'); t.value = h; } // giữ giờ đã chọn khi báo lỗi
         });
       });
     }
@@ -166,4 +172,4 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   })();
   </script>
 <?php endif; ?>
-</main></body></html>
+</main><?= form_keep_script() ?></body></html>

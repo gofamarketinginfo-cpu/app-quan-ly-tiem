@@ -39,7 +39,7 @@ else: ?>
 
 function admin_end(): void
 {
-    echo '</main><footer class="foot">' . h(brand()) . ' v' . APP_VERSION . '</footer>' . (!empty($GLOBALS['qlq_shell']) ? '</div></div>' : '') . '</body></html>';
+    echo '</main><footer class="foot">' . h(brand()) . ' v' . APP_VERSION . '</footer>' . (!empty($GLOBALS['qlq_shell']) ? '</div></div>' : '') . form_keep_script() . '</body></html>';
 }
 
 $a = $_GET['a'] ?? 'home';
@@ -126,7 +126,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $exp = preg_match('/^\d{4}-\d{2}-\d{2}$/', $exp) ? $exp : null;
         $slug = slugify(post('slug') ?: post('name'));
         if (q('SELECT 1 FROM shops WHERE slug = ? AND id <> ?', [$slug, $id])->fetch()) {
-            flash('Link đặt lịch "' . $slug . '" đã có tiệm khác dùng.', 'err');
+            flash('Link đặt lịch "' . $slug . '" đã có tiệm khác dùng.', 'err', 'slug');
             redirect(aurl('shop', ['id' => $id]));
         }
         q(
@@ -165,7 +165,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $uid = (int)post('user_id');
         $pass = (string)($_POST['password'] ?? '');
         if (strlen($pass) < 6) {
-            flash('Mật khẩu cần ít nhất 6 ký tự.', 'err');
+            flash('Mật khẩu cần ít nhất 6 ký tự.', 'err', 'password');
         } else {
             q('UPDATE users SET password_hash = ? WHERE id = ? AND shop_id = ?', [password_hash($pass, PASSWORD_DEFAULT), $uid, $id]);
             q("UPDATE password_requests SET status = 'done', handled_at = NOW() WHERE user_id = ? AND status = 'pending'", [$uid]);
@@ -207,12 +207,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $phone = normalize_phone(post('phone'));
         $pass = (string)($_POST['password'] ?? '');
         $name = post('name');
-        if (!isset(INDUSTRIES[$ind]) || mb_strlen($name) < 2 || mb_strlen(post('owner_name')) < 2 || !valid_phone($phone) || strlen($pass) < 6) {
-            flash('Nhập đủ ngành, tên tiệm, tên chủ, số điện thoại hợp lệ và mật khẩu từ 6 ký tự.', 'err');
+        $bad = !isset(INDUSTRIES[$ind]) ? ['Chọn ngành nghề của tiệm.', 'industry']
+            : (mb_strlen($name) < 2 ? ['Vui lòng nhập tên tiệm.', 'name']
+            : (mb_strlen(post('owner_name')) < 2 ? ['Vui lòng nhập tên chủ tiệm.', 'owner_name']
+            : (!valid_phone($phone) ? ['Số điện thoại không hợp lệ (cần 10 số, bắt đầu bằng 0).', 'phone']
+            : (strlen($pass) < 6 ? ['Mật khẩu cần ít nhất 6 ký tự.', 'password'] : null))));
+        if ($bad) {
+            flash($bad[0], 'err', $bad[1]);
             redirect(aurl('new'));
         }
         if (q('SELECT 1 FROM users WHERE phone = ?', [$phone])->fetch()) {
-            flash('Số điện thoại này đã có tài khoản.', 'err');
+            flash('Số điện thoại này đã có tài khoản.', 'err', 'phone');
             redirect(aurl('new'));
         }
         $base = slugify($name);
@@ -248,7 +253,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($act === 'my_password') {
         $pass = (string)($_POST['password'] ?? '');
         if (strlen($pass) < 8) {
-            flash('Mật khẩu quản trị cần ít nhất 8 ký tự.', 'err');
+            flash('Mật khẩu quản trị cần ít nhất 8 ký tự.', 'err', 'password');
         } else {
             q('UPDATE admins SET password_hash = ? WHERE id = ?', [password_hash($pass, PASSWORD_DEFAULT), admin()['id']]);
             flash('Đã đổi mật khẩu.');
@@ -258,10 +263,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($act === 'add_admin') {
         $user = strtolower(post('username'));
         $pass = (string)($_POST['password'] ?? '');
-        if (!preg_match('/^[a-z0-9_.]{3,60}$/', $user) || strlen($pass) < 8 || post('name') === '') {
-            flash('Tên đăng nhập 3-60 ký tự (a-z, số), mật khẩu từ 8 ký tự.', 'err');
+        if (post('name') === '') {
+            flash('Vui lòng nhập tên.', 'err', 'name');
+        } elseif (!preg_match('/^[a-z0-9_.]{3,60}$/', $user)) {
+            flash('Tên đăng nhập 3-60 ký tự (chữ a-z không dấu, số).', 'err', 'username');
+        } elseif (strlen($pass) < 8) {
+            flash('Mật khẩu quản trị cần ít nhất 8 ký tự.', 'err', 'password');
         } elseif (q('SELECT 1 FROM admins WHERE username = ?', [$user])->fetch()) {
-            flash('Tên đăng nhập đã tồn tại.', 'err');
+            flash('Tên đăng nhập đã tồn tại.', 'err', 'username');
         } else {
             q('INSERT INTO admins (name, username, password_hash) VALUES (?,?,?)', [post('name'), $user, password_hash($pass, PASSWORD_DEFAULT)]);
             flash('Đã thêm quản trị viên.');

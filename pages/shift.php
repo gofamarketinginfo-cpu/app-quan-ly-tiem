@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($a === 'close' && $shift) {
         if (trim((string)post('counted_cash')) === '') {
-            flash('Nhập số tiền mặt đếm được trong két.', 'err');
+            flash('Nhập số tiền mặt đếm được trong két.', 'err', 'counted_cash');
             redirect(url('shift'));
         }
         $t = shift_totals($sid, $shift['opened_at']);
@@ -34,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             [mb_substr($user['name'], 0, 120), $t['cash'], $t['transfer'], $t['cash_in'], $t['cash_out'], $expected, $counted, $t['orders'], mb_substr(post('note'), 0, 255) ?: null, $shift['id']]);
         $diff = $counted - $expected;
         log_activity('shift', 'Chốt ca: đếm được ' . money($counted) . ', máy tính ' . money($expected) . ($diff ? ', lệch ' . ($diff > 0 ? '+' : '−') . money(abs($diff)) : ', khớp'));
-        flash($money ? 'Đã chốt ca. ' . ($diff === 0 ? 'Tiền mặt khớp.' : 'Lệch ' . ($diff > 0 ? 'thừa ' : 'thiếu ') . money(abs($diff)) . '.') : 'Đã chốt ca. Chủ tiệm sẽ đối chiếu số tiền.', $diff === 0 || !$money ? 'ok' : 'err');
+        flash($money ? 'Đã chốt ca. ' . ($diff === 0 ? 'Tiền mặt khớp.' : 'Lệch ' . ($diff > 0 ? 'thừa ' : 'thiếu ') . money(abs($diff)) . '.') : 'Đã chốt ca. Chủ tiệm sẽ đối chiếu số tiền.', $diff === 0 || !$money ? 'ok' : 'warn');
         redirect(url('shift', ['id' => $shift['id']]));
     }
     redirect(url('shift'));

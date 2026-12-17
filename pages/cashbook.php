@@ -21,7 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $cat = post('category') ?: ($kind === 'in' ? 'Thu khác' : 'Chi khác');
         $date = preg_match('/^\d{4}-\d{2}-\d{2}$/', post('entry_date')) ? post('entry_date') : date('Y-m-d');
         if ($amount <= 0) {
-            flash('Nhập số tiền.', 'err');
+            flash('Nhập số tiền.', 'err', 'amount');
         } else {
             cash_add($sid, $kind, $cat, $amount, post('method'), post('note') ?: null, $date);
             flash('Đã ghi ' . ($kind === 'in' ? 'khoản thu ' : 'khoản chi ') . money($amount) . '.');

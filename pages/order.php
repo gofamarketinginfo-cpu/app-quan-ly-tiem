@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($a === 'partial' && in_array($o['status'], ['unpaid', 'debt'], true)) {
         $amt = (int)preg_replace('/\D/', '', (string)post('amount'));
         if ($amt <= 0) {
-            flash('Nhập số tiền khách trả.', 'err');
+            flash('Nhập số tiền khách trả.', 'err', 'amount');
         } else {
             $full = order_receive($id, $amt, post('payment_method'), $o['status'] === 'unpaid' && $o['delivery'] === 'pending' ? 'deposit' : 'partial');
             flash($full ? 'Đã thu đủ.' : 'Đã thu ' . money(min($amt, order_remaining($o))) . '. Còn lại ' . money(max(0, order_remaining($o) - $amt)) . '.');
@@ -51,7 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($disc > (int)$o['discount'] && $disc > max_discount_for((int)$o['subtotal'])) {
             $pct = (int)current_shop()['staff_max_discount'];
             flash($pct > 0 ? 'Nhân viên chỉ được giảm tối đa ' . $pct . '% (' . money(max_discount_for((int)$o['subtotal'])) . ') cho hóa đơn này. Muốn giảm nhiều hơn, nhờ chủ tiệm.'
-                : 'Nhân viên không được giảm giá. Muốn giảm giá, nhờ chủ tiệm.', 'err');
+                : 'Nhân viên không được giảm giá. Muốn giảm giá, nhờ chủ tiệm.', 'err', 'discount');
             redirect(url('order', ['id' => $id]));
         }
         $method = post('payment_method') === 'transfer' ? 'transfer' : 'cash';

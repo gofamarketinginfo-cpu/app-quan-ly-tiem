@@ -9,7 +9,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'collect') {
     $amt = (int)preg_replace('/\D/', '', (string)post('amount'));
     $owed = customer_debt($sid, $cid);
     if ($amt <= 0 || !$owed) {
-        flash('Nhập số tiền khách trả.', 'err');
+        flash('Nhập số tiền khách trả.', 'err', 'amount');
     } else {
         $got = debt_collect($sid, $cid, min($amt, $owed), post('method'));
         flash('Đã thu nợ ' . money($got) . '. ' . ($owed - $got > 0 ? 'Khách còn nợ ' . money($owed - $got) . '.' : 'Khách đã trả hết nợ.') . ($amt > $owed ? ' (Khách đưa dư ' . money($amt - $owed) . ', nhớ thối lại.)' : ''));

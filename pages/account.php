@@ -7,11 +7,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $again = (string)($_POST['password2'] ?? '');
     if (!password_verify($cur, $u['password_hash'])) {
         login_failed('login', $u['phone']);
-        flash('Mật khẩu hiện tại không đúng.', 'err');
+        flash('Mật khẩu hiện tại không đúng.', 'err', 'current');
     } elseif (strlen($new) < 6) {
-        flash('Mật khẩu mới cần ít nhất 6 ký tự.', 'err');
+        flash('Mật khẩu mới cần ít nhất 6 ký tự.', 'err', 'password');
     } elseif ($new !== $again) {
-        flash('Hai lần nhập mật khẩu mới không giống nhau.', 'err');
+        flash('Hai lần nhập mật khẩu mới không giống nhau.', 'err', 'password2');
     } else {
         q('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($new, PASSWORD_DEFAULT), $u['id']]);
         session_regenerate_id(true);

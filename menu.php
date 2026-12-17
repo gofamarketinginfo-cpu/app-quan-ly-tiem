@@ -30,6 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $_SESSION['qr_count'] = array_filter($_SESSION['qr_count'] ?? [], fn($t) => $t > time() - 3600);
     $items = json_decode((string)post('items'), true);
     $lines = [];
+    $keep = [];
     if (is_array($items)) {
         foreach (array_slice($items, 0, 40) as $it) {
             $pid = (int)($it['id'] ?? 0);
@@ -37,6 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (isset($byId[$pid])) {
                 [$lname, $lprice, $lnote] = has_options($byId[$pid]) ? opt_apply($byId[$pid], $it['opt'] ?? []) : [$byId[$pid]['name'], (int)$byId[$pid]['price'], null];
                 $lines[] = [$pid, $lname, $lprice, $qty, $lnote];
+                $keep[] = ['key' => $pid . (empty($it['opt']) ? '' : '#' . rawurlencode(json_encode($it['opt']))), 'id' => $pid, 'qty' => $qty, 'name' => $lname, 'price' => (int)$lprice, 'opt' => $it['opt'] ?? null, 'note' => (string)$lnote];
             }
         }
     }
@@ -48,7 +50,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (!$lines) {
         $error = 'Bạn chưa chọn ' . ($isFood ? 'món' : 'dịch vụ') . ' nào.';
     } elseif ($phone !== '' && !valid_phone($phone)) {
-        $error = 'Số điện thoại không hợp lệ (có thể để trống).';
+        $error = 'Số điện thoại không hợp lệ (cần 10 số, bắt đầu bằng 0; có thể để trống).';
+        form_error($error, 'phone');
     } else {
         $cid = $phone !== '' ? find_or_create_customer($sid, post('name'), $phone) : null;
         $who = trim(post('name'));
@@ -92,6 +95,7 @@ foreach ($products as $p) {
 <?php endif; ?>
 <?php if ($error): ?><div class="flash err"><?= h($error) ?></div><?php endif; ?>
 
+<?php if ($error && empty($GLOBALS['qlq_old'])) form_error($error); ?>
 <?php if ($myItems): ?>
   <details class="card" <?= !empty($_GET['ok']) ? 'open' : '' ?>><summary><?= $isFood ? 'Món đã gọi' : 'Dịch vụ đã chọn' ?> · <?= money($myOrder['total']) ?></summary>
     <table class="tbl"><?php foreach ($myItems as $it): ?><tr><td><?= h($it['name']) ?></td><td class="r">x<?= (int)$it['qty'] ?></td><td class="r"><?= money($it['amount']) ?></td></tr><?php endforeach; ?></table>
@@ -186,8 +190,15 @@ foreach ($products as $p) {
     document.getElementById('sendForm').hidden = false; update();
     document.getElementById('sendForm').scrollIntoView({behavior: 'smooth'});
   };
+  <?php if ($error && !empty($keep)): ?>
+  // Báo lỗi: giữ nguyên các món đã chọn và thông tin đã nhập
+  <?= json_encode($keep, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>.forEach(function (r) {
+    cart[r.key] = {id: r.id, qty: r.qty, name: r.name, price: r.price, opt: r.opt, note: r.note}; order.push(r.key);
+  });
+  document.getElementById('sendForm').hidden = false;
+  <?php endif; ?>
   document.getElementById('back').onclick = function () { document.getElementById('sendForm').hidden = true; update(); window.scrollTo(0, 0); };
   update();
 })();
 </script>
-</body></html>
+<?= form_keep_script() ?></body></html>

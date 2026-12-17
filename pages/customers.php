@@ -4,10 +4,12 @@ $sid = sid();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $phone = normalize_phone(post('phone'));
     $name = post('name');
-    if (!valid_phone($phone) || $name === '') {
-        flash('Nhập tên và số điện thoại hợp lệ.', 'err');
+    if ($name === '') {
+        flash('Vui lòng nhập tên.', 'err', 'name');
+    } elseif (!valid_phone($phone)) {
+        flash('Số điện thoại không hợp lệ (cần 10 số, bắt đầu bằng 0).', 'err', 'phone');
     } elseif (q('SELECT 1 FROM customers WHERE shop_id = ? AND phone = ?', [$sid, $phone])->fetch()) {
-        flash(industry()['customer_word'] . ' này đã có trong danh sách.', 'err');
+        flash(industry()['customer_word'] . ' này đã có trong danh sách.', 'err', 'phone');
     } else {
         $bd = post('birthday');
         q('INSERT INTO customers (shop_id, name, phone, birthday, note) VALUES (?,?,?,?,?)',

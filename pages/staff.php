@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'password' && $id) {
         $pass = (string)($_POST['password'] ?? '');
         if (strlen($pass) < 6) {
-            flash('Mật khẩu cần ít nhất 6 ký tự.', 'err');
+            flash('Mật khẩu cần ít nhất 6 ký tự.', 'err', 'password');
         } else {
             q('UPDATE users SET password_hash = ? WHERE id = ? AND shop_id = ?', [password_hash($pass, PASSWORD_DEFAULT), $id, $sid]);
             $su = q('SELECT name, phone FROM users WHERE id = ? AND shop_id = ?', [$id, $sid])->fetch();
@@ -46,10 +46,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pass = (string)($_POST['password'] ?? '');
         if ($count >= $limit) {
             flash(upgrade_note($limit . ' người dùng (tính cả chủ quán)'), 'err');
-        } elseif ($name === '' || !valid_phone($phone) || strlen($pass) < 6) {
-            flash('Nhập đủ tên, số điện thoại hợp lệ và mật khẩu từ 6 ký tự.', 'err');
+        } elseif ($name === '') {
+            flash('Vui lòng nhập tên nhân viên.', 'err', 'name');
+        } elseif (!valid_phone($phone)) {
+            flash('Số điện thoại không hợp lệ (cần 10 số, bắt đầu bằng 0).', 'err', 'phone');
+        } elseif (strlen($pass) < 6) {
+            flash('Mật khẩu cần ít nhất 6 ký tự.', 'err', 'password');
         } elseif (q('SELECT 1 FROM users WHERE phone = ?', [$phone])->fetch()) {
-            flash('Số điện thoại này đã có tài khoản.', 'err');
+            flash('Số điện thoại này đã có tài khoản.', 'err', 'phone');
         } else {
             q(
                 "INSERT INTO users (shop_id, name, phone, password_hash, role, bookable) VALUES (?,?,?,?, 'staff', ?)",

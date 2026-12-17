@@ -17,11 +17,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Quản trị hỗ trợ không được nhập / đổi tài khoản nhận tiền của tiệm
         [$bin, $acc, $holder] = [(string)$shop['bank_bin'], (string)$shop['bank_account'], (string)$shop['bank_holder']];
     }
-    if (mb_strlen($name) < 2) $errors[] = 'Vui lòng nhập tên tiệm.';
+    if (mb_strlen($name) < 2) $errors['name'] = 'Vui lòng nhập tên tiệm.';
     if ($ind['booking'] && (!preg_match('/^\d{2}:\d{2}$/', $open) || !preg_match('/^\d{2}:\d{2}$/', $close) || $open >= $close)) {
-        $errors[] = 'Giờ mở cửa phải trước giờ đóng cửa.';
+        $errors['open_time'] = 'Giờ mở cửa phải trước giờ đóng cửa.';
     }
-    if ($bin !== '' && !isset(BANKS[$bin])) $errors[] = 'Ngân hàng không hợp lệ.';
+    if ($bin !== '' && !isset(BANKS[$bin])) $errors['bank_bin'] = 'Ngân hàng không hợp lệ.';
+    if ($errors) {
+        form_error(reset($errors), $errors);
+    }
     if (!$errors) {
         q(
             'UPDATE shops SET name=?, phone=?, address=?, open_time=?, close_time=?, table_count=?, bank_bin=?, bank_account=?, bank_holder=?, onboarded=1 WHERE id=?',

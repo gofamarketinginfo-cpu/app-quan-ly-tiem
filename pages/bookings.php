@@ -19,8 +19,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $staff = (int)post('staff_id', 0) ?: null;
         $start = strtotime($date . ' ' . $time);
         $limit = limit_of('bookings_month');
-        if (!valid_phone($phone) || !$start) {
-            flash('Nhập số điện thoại hợp lệ, ngày và giờ hẹn.', 'err');
+        if (!valid_phone($phone)) {
+            flash('Số điện thoại không hợp lệ (cần 10 số, bắt đầu bằng 0).', 'err', 'phone');
+        } elseif (!$start) {
+            flash('Chọn ngày và giờ hẹn.', 'err', $date === '' ? 'date' : 'time');
         } elseif (bookings_this_month($sid) >= $limit) {
             flash(upgrade_note($limit . ' lịch hẹn mỗi tháng'), 'err');
         } else {
