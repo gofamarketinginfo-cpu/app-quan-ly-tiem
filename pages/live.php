@@ -43,10 +43,6 @@ $word = seat_word($shop);
 layout_start('Đơn gọi');
 ?>
 <h1>Đơn gọi đang phục vụ</h1>
-<div class="card hint noprint" id="notifyBox">
-  Có đơn gọi mới, app sẽ <b>kêu chuông</b> và hiện thông báo <b>ở bất kỳ trang nào</b> trong app (kể cả khi đang mở tab khác), chỉ cần giữ 1 tab app đang mở. Chọn loại báo cho từng máy ở nút 🔔 góc trên.
-  <button class="btn small" id="enableNotify">Bật chuông và thông báo</button>
-</div>
 <?php if (!$orders): ?><p class="muted">Chưa có đơn nào đang chờ. Trang tự cập nhật khi có đơn mới.</p><?php endif; ?>
 <div class="livegrid">
 <?php foreach ($orders as $o):
@@ -71,10 +67,6 @@ layout_start('Đơn gọi');
 <?php endforeach; ?>
 </div>
 <script>
-document.getElementById('enableNotify').onclick = function () {
-  window.qlqEnableAlerts && window.qlqEnableAlerts();
-  this.textContent = 'Đã bật'; this.disabled = true;
-};
 window.qlqOnNew = function () { location.reload(); };
 </script>
 <?php layout_end();
