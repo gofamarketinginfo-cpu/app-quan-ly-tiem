@@ -155,7 +155,9 @@ function layout_start(string $title, bool $nav = true): void
     if (has_delivery($shop)) {
         $defs['deliveries'] = [delivery_word($shop), 'truck'];
     }
-    $defs['shift'] = ['Chốt ca', 'cashier'];
+    if (shift_enabled($shop)) {
+        $defs['shift'] = ['Chốt ca', 'cashier'];
+    }
     if ($ind['booking']) {
         $defs['bookings'] = [$ind['booking_word'], 'calendar'];
     }

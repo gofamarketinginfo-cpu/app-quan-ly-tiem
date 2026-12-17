@@ -32,7 +32,8 @@ $bookLink = base_url() . 'book.php?s=' . urlencode($shop['slug']);
 $isOwner = current_user()['role'] === 'owner';
 $lowStock = !$support ? low_stock_items($sid, 6) : [];
 $expSoon = $isOwner && !$support ? expiring_items($sid) : [];
-$shiftOpen = !$support ? open_shift($sid) : null;
+$shiftOn = shift_enabled($shop);
+$shiftOpen = !$support && $shiftOn ? open_shift($sid) : null;
 $pkgSoon = !$support && feature('packages') ? packages_expiring($sid, 7) : [];
 $debtTotal = !$support && $money ? (int)q("SELECT COALESCE(SUM(total - prepaid),0) FROM orders WHERE shop_id = ? AND status = 'debt'", [$sid])->fetchColumn() : 0;
 $recDue = !$support && has_records($shop) ? records_due($sid, 1) : [];
@@ -101,7 +102,7 @@ layout_start('Tổng quan');
   <?= implode(', ', array_map(fn($k) => h($k['cname']) . ' · ' . h($k['name']) . ' (' . h(pkg_left($k)) . ')', array_slice($pkgSoon, 0, 5))) ?>.
   <a href="<?= url('packages', ['tab' => 'soon']) ?>">Nhắc khách gia hạn</a></div>
 <?php endif; ?>
-<?php if (!$support): ?>
+<?php if (!$support && $shiftOn): ?>
 <p class="muted"><?= $shiftOpen ? '🟢 Ca đang mở từ ' . date('H:i', strtotime($shiftOpen['opened_at'])) . ' (' . h($shiftOpen['opened_by']) . '). <a href="' . url('shift') . '">Chốt ca</a>' : '⚪ Chưa mở ca. <a href="' . url('shift') . '">Mở ca</a> để cuối ngày đối chiếu tiền mặt.' ?></p>
 <?php endif; ?>
 

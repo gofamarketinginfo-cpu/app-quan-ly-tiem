@@ -3,7 +3,7 @@
  * Nâng cấp database. Chạy nhiều lần vẫn an toàn, không xóa dữ liệu.
  * schema.sql = cấu trúc bản 0.1.0; các bước dưới đây nâng lên bản mới nhất.
  */
-const SCHEMA_VERSION = 12;
+const SCHEMA_VERSION = 13;
 
 function mig_column_exists(PDO $pdo, string $table, string $col): bool
 {
@@ -405,6 +405,14 @@ function run_migrations(PDO $pdo): array
             $pdo->exec('ALTER TABLE order_items ADD KEY idx_prep (prep, prep_at)');
         }
         $done[] = 'Nâng database lên phiên bản 12 (phiếu bếp, topping, chuyển bàn).';
+    }
+
+    if ($ver < 13) {
+        // Chủ tiệm tự bật / tắt mục Chốt ca (mặc định bật để tiệm đang dùng không bị ảnh hưởng)
+        if (!mig_column_exists($pdo, 'shops', 'shift_enabled')) {
+            $pdo->exec('ALTER TABLE shops ADD shift_enabled TINYINT(1) NOT NULL DEFAULT 1');
+        }
+        $done[] = 'Nâng database lên phiên bản 13 (bật / tắt Chốt ca).';
     }
 
     $pdo->prepare("REPLACE INTO settings (k, v) VALUES ('schema_version', ?)")->execute([(string)SCHEMA_VERSION]);
