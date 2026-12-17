@@ -19,9 +19,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 $orders = q("SELECT * FROM orders WHERE customer_id = ? AND shop_id = ? ORDER BY id DESC LIMIT 50", [$id, $sid])->fetchAll();
 $bookings = q(
-    'SELECT b.*, p.name pname FROM bookings b LEFT JOIN products p ON p.id = b.product_id WHERE b.customer_id = ? AND b.shop_id = ? ORDER BY b.start_at DESC LIMIT 50',
+    'SELECT b.* FROM bookings b WHERE b.customer_id = ? AND b.shop_id = ? ORDER BY b.start_at DESC LIMIT 50',
     [$id, $sid]
 )->fetchAll();
+$bookings = bookings_with_services($bookings, $sid);
 layout_start($c['name']);
 ?>
 <h1><?= h($c['name']) ?></h1>

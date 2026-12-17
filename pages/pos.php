@@ -170,7 +170,7 @@ $products = q('SELECT id, name, price, category, image, barcode, track_stock, st
 $prefill = null;
 if (!empty($_GET['booking'])) {
     $prefill = q(
-        'SELECT b.id, b.product_id, c.name, c.phone FROM bookings b JOIN customers c ON c.id = b.customer_id WHERE b.id = ? AND b.shop_id = ?',
+        'SELECT b.id, b.product_id, b.product_ids, c.name, c.phone FROM bookings b JOIN customers c ON c.id = b.customer_id WHERE b.id = ? AND b.shop_id = ?',
         [(int)$_GET['booking'], $sid]
     )->fetch() ?: null;
 }
@@ -387,8 +387,9 @@ layout_start('Bán hàng');
     modeUi(); render();
   });
   <?php endif; ?>
-  <?php if ($prefill && $prefill['product_id']):
-      foreach ($products as $p) if ($p['id'] == $prefill['product_id']): ?>
+  <?php if ($prefill && !$restoreCart):
+      $byId = array_column($products, null, 'id');
+      foreach (booking_ids($prefill) as $bid) if (isset($byId[$bid])): $p = $byId[$bid]; ?>
   add('<?= (int)$p['id'] ?>', <?= json_encode($p['name']) ?>, <?= (int)$p['price'] ?>);
   <?php endif; endif; ?>
 })();

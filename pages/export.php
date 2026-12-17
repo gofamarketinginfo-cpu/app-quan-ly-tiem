@@ -78,9 +78,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'rows' => array_map(fn($p) => [$p['name'], (string)$p['category'], (int)$p['price'], (int)$p['duration_min'], (string)$p['description'], $p['active'] ? 'Đang bán' : 'Đã ẩn'], $rows),
             ];
         } elseif ($k === 'bookings') {
-            $rows = q("SELECT b.*, c.name cname, c.phone cphone, p.name pname, u.name sname FROM bookings b
-                JOIN customers c ON c.id = b.customer_id LEFT JOIN products p ON p.id = b.product_id LEFT JOIN users u ON u.id = b.staff_id
+            $rows = q("SELECT b.*, c.name cname, c.phone cphone, u.name sname FROM bookings b
+                JOIN customers c ON c.id = b.customer_id LEFT JOIN users u ON u.id = b.staff_id
                 WHERE b.shop_id = ? AND b.start_at >= ? AND b.start_at < ? + INTERVAL 1 DAY ORDER BY b.start_at", $range)->fetchAll();
+            $rows = bookings_with_services($rows, $sid);
             $sheets[$ind['booking_word']] = [
                 'head' => ['Ngày giờ', 'Khách', 'SĐT', 'Dịch vụ', $ind['staff_word'], 'Trạng thái', 'Đặt qua', 'Ghi chú'],
                 'widths' => [17, 20, 13, 26, 16, 14, 10, 30],

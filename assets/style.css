@@ -367,6 +367,14 @@ body.auth .card{padding:24px;border-radius:18px;box-shadow:0 20px 50px rgba(15,2
 .svc:hover{border-color:var(--pri-100)}
 .svc.on{border-color:var(--pri);background:#f8f9ff;box-shadow:0 6px 18px rgba(79,70,229,.12)}
 .svc .minfo span{color:var(--pri);font-size:14px;font-weight:700}
+.svc{position:relative}
+.svc-check{order:9;margin-left:auto;flex:none;width:26px;height:26px;border-radius:8px;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;color:transparent;font-size:15px;font-weight:800}
+.svc.on .svc-check{background:var(--pri);border-color:var(--pri);color:#fff}
+.svc-sum{margin:-6px 0 16px;padding:10px 14px;border-radius:12px;background:#f8f9ff;color:var(--pri);font-weight:700;font-size:14px}
+.svc-picks{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 14px}
+.svc-picks label.chk{display:inline-flex;gap:8px;align-items:center;margin:0;padding:8px 12px;border:1.5px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font-weight:500;font-size:14px;cursor:pointer}
+.svc-picks label.chk input{width:18px;height:18px;margin:0;padding:0;flex:none}
+.svc-picks label.chk:has(input:checked){border-color:var(--pri);background:#f8f9ff}
 .done-ico{width:72px;height:72px;margin:6px auto 4px;border-radius:50%;background:var(--ok-50);color:var(--ok);display:flex;align-items:center;justify-content:center;font-size:36px}
 
 /* ---------- Đơn gọi (live) ---------- */

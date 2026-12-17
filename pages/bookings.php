@@ -24,7 +24,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $phone = normalize_phone(post('phone'));
         $date = post('date');
         $time = post('time');
-        $pid = (int)post('product_id', 0);
+        $want = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['product_ids'] ?? [])))));
         $staff = (int)post('staff_id', 0) ?: null;
         $start = strtotime($date . ' ' . $time);
         $limit = limit_of('bookings_month');
@@ -35,14 +35,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif (bookings_this_month($sid) >= $limit) {
             flash(upgrade_note($limit . ' lịch hẹn mỗi tháng'), 'err');
         } else {
-            $p = $pid ? q('SELECT duration_min FROM products WHERE id = ? AND shop_id = ?', [$pid, $sid])->fetch() : null;
-            $dur = max((int)$shop['slot_minutes'], (int)($p['duration_min'] ?? 0));
+            // Chỉ giữ dịch vụ của tiệm, theo thứ tự đã chọn; thời gian = tổng các dịch vụ
+            $ids = [];
+            $sum = 0;
+            if ($want) {
+                $in = implode(',', array_fill(0, count($want), '?'));
+                $found = array_column(q("SELECT id, duration_min FROM products WHERE shop_id = ? AND id IN ($in)", array_merge([$sid], $want))->fetchAll(), 'duration_min', 'id');
+                foreach ($want as $w) {
+                    if (isset($found[$w]) && count($ids) < 10) {
+                        $ids[] = $w;
+                        $sum += (int)$found[$w];
+                    }
+                }
+            }
+            $dur = max((int)$shop['slot_minutes'], $sum);
             if ($staff && !q('SELECT 1 FROM users WHERE id = ? AND shop_id = ?', [$staff, $sid])->fetch()) $staff = null;
             $cid = find_or_create_customer($sid, post('name'), $phone);
             q(
-                "INSERT INTO bookings (shop_id, customer_id, staff_id, product_id, start_at, end_at, status, source, note)
-                 VALUES (?,?,?,?,?,?, 'confirmed', 'admin', ?)",
-                [$sid, $cid, $staff, $p ? $pid : null, date('Y-m-d H:i:s', $start), date('Y-m-d H:i:s', $start + $dur * 60), post('note') ?: null]
+                "INSERT INTO bookings (shop_id, customer_id, staff_id, product_id, product_ids, start_at, end_at, status, source, note)
+                 VALUES (?,?,?,?,?,?,?, 'confirmed', 'admin', ?)",
+                [$sid, $cid, $staff, $ids[0] ?? null, $ids ? implode(',', $ids) : null, date('Y-m-d H:i:s', $start), date('Y-m-d H:i:s', $start + $dur * 60), post('note') ?: null]
             );
             flash('Đã thêm lịch hẹn.');
         }
@@ -53,12 +65,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $date = $_GET['date'] ?? date('Y-m-d');
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) $date = date('Y-m-d');
 $rows = q(
-    "SELECT b.*, c.name cname, c.phone cphone, p.name pname, u.name sname
+    "SELECT b.*, c.name cname, c.phone cphone, u.name sname
      FROM bookings b JOIN customers c ON c.id = b.customer_id
-     LEFT JOIN products p ON p.id = b.product_id LEFT JOIN users u ON u.id = b.staff_id
+     LEFT JOIN users u ON u.id = b.staff_id
      WHERE b.shop_id = ? AND DATE(b.start_at) = ? ORDER BY b.start_at",
     [$sid, $date]
 )->fetchAll();
+$rows = bookings_with_services($rows, $sid);
 // Khách quét QR tại quầy / ghế (đơn chưa thanh toán): hiện chung trong lịch hôm nay
 $walkins = [];
 if ($merged && $date === date('Y-m-d')) {
@@ -98,7 +111,8 @@ layout_start($bw);
   <?= csrf_field() ?><input type="hidden" name="action" value="add">
   <label>SĐT khách<input name="phone" inputmode="tel" required></label>
   <label>Tên khách<input name="name"></label>
-  <label><?= h($ind['item']) ?><select name="product_id"><option value="0">-- Chọn --</option><?php foreach ($services as $s): ?><option value="<?= $s['id'] ?>"><?= h($s['name']) ?></option><?php endforeach; ?></select></label>
+  <div class="wide"><div class="label"><?= h($ind['item']) ?> <span class="muted">(chọn được nhiều)</span></div>
+    <div class="svc-picks"><?php foreach ($services as $s): ?><label class="chk"><input type="checkbox" name="product_ids[]" value="<?= $s['id'] ?>"> <?= h($s['name']) ?></label><?php endforeach; ?></div></div>
   <label><?= h($ind['staff_word']) ?><select name="staff_id"><option value="0">Bất kỳ</option><?php foreach ($staffList as $s): ?><option value="<?= $s['id'] ?>"><?= h($s['name']) ?></option><?php endforeach; ?></select></label>
   <label>Ngày<input type="date" name="date" value="<?= h($date) ?>" required></label>
   <label>Giờ<input type="time" name="time" required></label>

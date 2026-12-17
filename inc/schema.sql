@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS bookings (
   customer_id INT UNSIGNED NOT NULL,
   staff_id INT UNSIGNED DEFAULT NULL,
   product_id INT UNSIGNED DEFAULT NULL,
+  product_ids VARCHAR(500) DEFAULT NULL,
   start_at DATETIME NOT NULL,
   end_at DATETIME NOT NULL,
   status ENUM('pending','confirmed','done','cancelled') NOT NULL DEFAULT 'pending',
