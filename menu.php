@@ -88,8 +88,8 @@ foreach ($products as $p) {
 }
 ?><!DOCTYPE html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex"><meta name="theme-color" content="#4f46e5">
-<title><?= h($verb) ?> · <?= h($shop['name']) ?></title>
+<meta name="robots" content="noindex"><meta name="theme-color" content="#2d6fae">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="assets/icon-180.png"><title><?= h($verb) ?> · <?= h($shop['name']) ?></title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/style.css?v=<?= APP_VERSION ?>"></head>
 <body class="menu-page">
@@ -138,6 +138,7 @@ foreach ($products as $p) {
   <button class="btn full"><?= $isFood ? 'Gửi gọi món' : 'Gửi yêu cầu' ?></button>
   <button type="button" class="btn alt full" id="back" style="margin-top:8px">Chọn thêm</button>
 </form>
+<p class="poweredby"><a href="index.php" target="_blank"><img src="assets/logo.svg" alt="" width="16" height="16">Phần mềm <?= h(brand()) ?></a></p>
 </main>
 <div class="cartbar" id="cartbar" hidden>
   <span id="cartinfo"></span>

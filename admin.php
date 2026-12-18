@@ -29,9 +29,9 @@ function admin_start(string $title): void
         $items[$k] = [$l, $ic, aurl($k), $a === $k, false];
     }
     $items['site'] = ['Xem trang chủ', 'external', 'index.php', false, false];
-    shell_start('<a class="brand" href="' . aurl('home') . '"><span class="brand-ico">⚙️</span><b>Quản trị</b></a>', brand(), $items, [$items['home'], $items['shops'], $items['new']], admin()['name'], aurl('logout'), $items[$a][0] ?? $title, true);
+    shell_start('<a class="brand" href="' . aurl('home') . '"><img class="brand-logo" src="assets/logo.svg" alt="" width="40" height="40"><b>Quản trị</b></a>', brand(), $items, [$items['home'], $items['shops'], $items['new']], admin()['name'], aurl('logout'), $items[$a][0] ?? $title, true);
 else: ?>
-<div class="auth-brand"><a href="index.php"><span class="logo-mark">Q</span><?= h(brand()) ?></a></div>
+<div class="auth-brand"><a href="index.php"><?= brand_html() ?></a></div>
 <?php endif; ?>
 <main class="wrap">
 <?php foreach (flash() as [$type, $msg]): ?><div class="flash <?= h($type) ?>"><?= h($msg) ?></div><?php endforeach;
@@ -475,7 +475,7 @@ if ($a === 'settings') {
     </div>
     <form method="post" class="card grid"><?= csrf_field() ?><input type="hidden" name="action" value="settings">
       <h3>Thương hiệu (hiện trên trang chủ)</h3>
-      <label>Tên thương hiệu<input name="brand_name" value="<?= h(setting('brand_name')) ?>" placeholder="Quản Lý Quán"></label>
+      <label>Tên thương hiệu<input name="brand_name" value="<?= h(setting('brand_name')) ?>" placeholder="GOFAViet"></label>
       <label class="wide">Khẩu hiệu<input name="tagline" value="<?= h(setting('tagline')) ?>" placeholder="Phần mềm quản lý bán hàng miễn phí cho cửa hàng, quán ăn, salon, phòng khám, phòng tập"></label>
       <label>Hotline hỗ trợ<input name="hotline" value="<?= h(setting('hotline')) ?>"></label>
       <label>SĐT Zalo hỗ trợ<input name="zalo" value="<?= h(setting('zalo')) ?>"></label>

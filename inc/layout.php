@@ -10,10 +10,11 @@ function head_tags(string $title): void
 {
     ?><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#4f46e5">
+<meta name="theme-color" content="#2d6fae">
 <link rel="manifest" href="manifest.php">
-<link rel="icon" href="assets/icon-192.png">
-<link rel="apple-touch-icon" href="assets/icon-192.png">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="icon" href="assets/favicon-64.png" type="image/png" sizes="64x64">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title><?= h($title) ?></title>
 <?= font_tags() ?>
@@ -271,7 +272,7 @@ function layout_start(string $title, bool $nav = true): void
 <script src="assets/alerts.js?v=<?= APP_VERSION ?>" defer></script>
 <?php endif; ?>
 <?php elseif (!$nav): ?>
-<div class="auth-brand"><a href="index.php"><span class="logo-mark">Q</span><?= h(brand()) ?></a></div>
+<div class="auth-brand"><a href="index.php"><?= brand_html() ?></a></div>
 <?php endif; ?>
 <main class="wrap">
 <?php foreach (flash() as [$type, $msg]): ?>
