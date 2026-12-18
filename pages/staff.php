@@ -24,6 +24,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             log_activity('staff', ($su['can_view_revenue'] ? 'Cho phép ' : 'Bỏ quyền ') . $su['name'] . ' xem doanh thu');
         }
         flash('Đã cập nhật quyền xem doanh thu.');
+    } elseif ($action === 'records' && $id && has_records()) {
+        q("UPDATE users SET can_view_records = 1 - can_view_records WHERE id = ? AND shop_id = ? AND role = 'staff'", [$id, $sid]);
+        $su = q('SELECT name, can_view_records FROM users WHERE id = ? AND shop_id = ?', [$id, $sid])->fetch();
+        if ($su) {
+            log_activity('staff', ($su['can_view_records'] ? 'Cho phép ' : 'Bỏ quyền ') . $su['name'] . ' xem ' . mb_strtolower(record_type()['word']));
+        }
+        flash('Đã cập nhật quyền xem ' . mb_strtolower(record_type()['word']) . '.');
     } elseif ($action === 'bookable' && $id) {
         q('UPDATE users SET bookable = 1 - bookable WHERE id = ? AND shop_id = ?', [$id, $sid]);
         flash('Đã cập nhật.');
@@ -32,7 +39,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (strlen($pass) < 6) {
             flash('Mật khẩu cần ít nhất 6 ký tự.', 'err', 'password');
         } else {
-            q('UPDATE users SET password_hash = ? WHERE id = ? AND shop_id = ?', [password_hash($pass, PASSWORD_DEFAULT), $id, $sid]);
+            q('UPDATE users SET password_hash = ?, pass_ver = pass_ver + 1 WHERE id = ? AND shop_id = ?', [password_hash($pass, PASSWORD_DEFAULT), $id, $sid]);
+            if ($id === (int)$me['id']) {
+                $_SESSION['pv'] = (int)$me['pass_ver'] + 1; // máy đang dùng vẫn đăng nhập
+            }
             $su = q('SELECT name, phone FROM users WHERE id = ? AND shop_id = ?', [$id, $sid])->fetch();
             if ($su) {
                 attempts_clear('login', $su['phone']);
@@ -80,9 +90,11 @@ layout_start('Nhân viên');
 </form>
 <div class="card hint">🔒 <b>Phân quyền:</b> nhân viên được bán hàng, tạo hóa đơn, thu tiền, xem hóa đơn trong ngày.
   Nhân viên <b>không</b> xem được doanh thu, báo cáo, hóa đơn ngày cũ và tổng tiền khách đã chi, trừ khi bạn bật cột <b>"Xem doanh thu"</b> cho người đó (VD: quản lý).
+  <?php if (has_records()): ?>Cột <b>"Xem <?= h(mb_strtolower(record_type()['word'])) ?>"</b>: tắt với nhân viên không cần xem hồ sơ của khách (thông tin sức khỏe, liệu trình là dữ liệu nhạy cảm).<?php endif; ?>
+  Đổi mật khẩu thì các máy đang đăng nhập bằng mật khẩu cũ sẽ tự đăng xuất.
   Chỉ chủ tiệm được sửa giá, hủy hóa đơn, quản lý nhân viên và cài đặt.</div>
 <table class="tbl">
-  <tr><th>Tên</th><th>Điện thoại</th><th>Vai trò</th><th>Xem doanh thu</th><?php if (feature('booking')): ?><th>Nhận lịch</th><?php endif; ?><th></th></tr>
+  <tr><th>Tên</th><th>Điện thoại</th><th>Vai trò</th><th>Xem doanh thu</th><?php if (has_records()): ?><th>Xem <?= h(mb_strtolower(record_type()['word'])) ?></th><?php endif; ?><?php if (feature('booking')): ?><th>Nhận lịch</th><?php endif; ?><th></th></tr>
   <?php foreach ($rows as $r): ?>
   <tr class="<?= $r['active'] ? '' : 'off' ?>">
     <td><?= h($r['name']) ?></td>
@@ -91,6 +103,9 @@ layout_start('Nhân viên');
     <td><?php if ($r['role'] === 'owner'): ?><span class="tag paid">Luôn xem được</span><?php else: ?>
       <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $r['id'] ?>">
       <button class="link" name="action" value="revenue" title="Bấm để đổi"><?= !empty($r['can_view_revenue']) ? '✅ Được xem' : '🚫 Không' ?></button></form><?php endif; ?></td>
+    <?php if (has_records()): ?><td><?php if ($r['role'] === 'owner'): ?><span class="tag paid">Luôn xem được</span><?php else: ?>
+      <form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $r['id'] ?>">
+      <button class="link" name="action" value="records" title="Bấm để đổi"><?= !empty($r['can_view_records']) ? '✅ Được xem' : '🚫 Không' ?></button></form><?php endif; ?></td><?php endif; ?>
     <?php if (feature('booking')): ?><td><form method="post" class="inline"><?= csrf_field() ?><input type="hidden" name="id" value="<?= $r['id'] ?>">
       <button class="link" name="action" value="bookable"><?= $r['bookable'] ? 'Có' : 'Không' ?></button></form></td><?php endif; ?>
     <td class="r">

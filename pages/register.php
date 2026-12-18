@@ -16,6 +16,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (mb_strlen($owner) < 2) $errors['owner_name'] = 'Vui lòng nhập tên chủ tiệm.';
     if (!valid_phone($phone)) $errors['phone'] = 'Số điện thoại không hợp lệ (cần 10 số, bắt đầu bằng 0).';
     if (strlen($pass) < 6) $errors['password'] = 'Mật khẩu cần ít nhất 6 ký tự.';
+    if (!$errors && attempts_count('register_ip', client_ip(), 60) >= 3) {
+        // Chống bot tạo tiệm rác: mỗi mạng tối đa 3 tiệm mới mỗi giờ
+        $errors['shop_name'] = 'Mạng của bạn vừa đăng ký nhiều tiệm. Vui lòng thử lại sau 1 giờ hoặc liên hệ hỗ trợ.';
+    }
     if (!$errors && q('SELECT 1 FROM users WHERE phone = ?', [$phone])->fetch()) {
         $errors['phone'] = 'Số điện thoại này đã được đăng ký. Hãy đăng nhập.';
     }
@@ -43,8 +47,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         );
         $uid = (int)db()->lastInsertId();
         db()->commit();
+        attempt_add('register_ip', client_ip());
         session_regenerate_id(true);
         $_SESSION['uid'] = $uid;
+        $_SESSION['pv'] = 0;
         redirect(url('setup'));
     }
 }

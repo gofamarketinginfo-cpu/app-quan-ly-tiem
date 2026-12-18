@@ -13,10 +13,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($new !== $again) {
         flash('Hai lần nhập mật khẩu mới không giống nhau.', 'err', 'password2');
     } else {
-        q('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($new, PASSWORD_DEFAULT), $u['id']]);
+        q('UPDATE users SET password_hash = ?, pass_ver = pass_ver + 1 WHERE id = ?', [password_hash($new, PASSWORD_DEFAULT), $u['id']]);
         session_regenerate_id(true);
+        $_SESSION['pv'] = (int)$u['pass_ver'] + 1; // máy này vẫn đăng nhập, các máy khác tự đăng xuất
         log_activity('password', $u['name'] . ' tự đổi mật khẩu');
-        flash('Đã đổi mật khẩu. Lần đăng nhập sau dùng mật khẩu mới.');
+        flash('Đã đổi mật khẩu. Các máy khác đang đăng nhập tài khoản này đã được đăng xuất.');
     }
     redirect(url('account'));
 }

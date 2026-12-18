@@ -20,6 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             session_regenerate_id(true);
             q('UPDATE shops SET last_active_at = NOW() WHERE id = ?', [$u['shop_id']]);
             $_SESSION['uid'] = (int)$u['id'];
+            $_SESSION['pv'] = (int)$u['pass_ver'];
             log_activity('login', 'Đăng nhập từ ' . (preg_match('/Mobile|Android|iPhone/i', (string)($_SERVER['HTTP_USER_AGENT'] ?? '')) ? 'điện thoại' : 'máy tính'), null, (int)$u['shop_id'], $u);
             redirect(url('dashboard'));
         } else {

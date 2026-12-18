@@ -33,7 +33,7 @@ $shiftOn = shift_enabled($shop);
 $shiftOpen = !$support && $shiftOn ? open_shift($sid) : null;
 $pkgSoon = !$support && feature('packages') ? packages_expiring($sid, 7) : [];
 $debtTotal = !$support && $money ? (int)q("SELECT COALESCE(SUM(total - prepaid),0) FROM orders WHERE shop_id = ? AND status = 'debt'", [$sid])->fetchColumn() : 0;
-$recDue = !$support && has_records($shop) ? records_due($sid, 1) : [];
+$recDue = !$support && has_records($shop) && can_view_records() ? records_due($sid, 1) : [];
 $delToday = !$support && has_delivery($shop) ? q("SELECT COUNT(*) n, SUM(due_at < NOW()) late FROM orders WHERE shop_id = ? AND delivery = 'pending' AND status <> 'cancelled' AND due_at < CURDATE() + INTERVAL 1 DAY", [$sid])->fetch() : null;
 $needSetup = q('SELECT COUNT(*) FROM products WHERE shop_id = ?', [$sid])->fetchColumn() == 0;
 

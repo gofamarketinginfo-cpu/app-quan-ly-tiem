@@ -277,7 +277,7 @@ layout_start('Bán hàng');
 (function () {
   var cart = {};
   var fmt = function (n) { return n.toLocaleString('vi-VN') + ' đ'; };
-  var esc = function (s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); };
   function render() {
     var el = document.getElementById('cart'), sub = 0, html = '';
     Object.keys(cart).forEach(function (id) {

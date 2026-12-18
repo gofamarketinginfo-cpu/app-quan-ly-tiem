@@ -1,7 +1,7 @@
 /* Chọn size / topping / ghi chú cho món (dùng ở Bán hàng và menu QR). v1.5.0 */
 (function () {
   var fmt = function (n) { return n.toLocaleString('vi-VN') + ' đ'; };
-  var esc = function (s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); };
   window.qlqOptions = function (opts, name, base, done) {
     var old = document.getElementById('optsheet'); if (old) old.remove();
     var wrap = document.createElement('div');

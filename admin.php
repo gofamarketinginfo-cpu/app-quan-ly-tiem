@@ -48,7 +48,7 @@ $a = $_GET['a'] ?? 'home';
 if ($a === 'stop_impersonate') {
     $adminId = $_SESSION['impersonated_by'] ?? null;
     $back = $_SESSION['impersonate_shop'] ?? null;
-    unset($_SESSION['uid'], $_SESSION['impersonated_by'], $_SESSION['impersonate_shop']);
+    unset($_SESSION['uid'], $_SESSION['pv'], $_SESSION['impersonated_by'], $_SESSION['impersonate_shop']);
     if ($adminId) {
         $_SESSION['admin_id'] = $adminId;
     }
@@ -167,7 +167,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (strlen($pass) < 6) {
             flash('Mật khẩu cần ít nhất 6 ký tự.', 'err', 'password');
         } else {
-            q('UPDATE users SET password_hash = ? WHERE id = ? AND shop_id = ?', [password_hash($pass, PASSWORD_DEFAULT), $uid, $id]);
+            q('UPDATE users SET password_hash = ?, pass_ver = pass_ver + 1 WHERE id = ? AND shop_id = ?', [password_hash($pass, PASSWORD_DEFAULT), $uid, $id]);
             q("UPDATE password_requests SET status = 'done', handled_at = NOW() WHERE user_id = ? AND status = 'pending'", [$uid]);
             $who = q('SELECT * FROM users WHERE id = ? AND shop_id = ?', [$uid, $id])->fetch();
             if ($who) {
@@ -195,6 +195,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             session_regenerate_id(true);
             $_SESSION['uid'] = (int)$owner;
             $_SESSION['impersonated_by'] = (int)admin()['id'];
+            unset($_SESSION['pv']);
             $_SESSION['impersonate_shop'] = $id;
             log_activity('support', 'Quản trị hệ thống (' . admin()['name'] . ') vào hỗ trợ cài đặt', null, $id, ['id' => null, 'name' => 'Quản trị hệ thống']);
             redirect(url('dashboard'));

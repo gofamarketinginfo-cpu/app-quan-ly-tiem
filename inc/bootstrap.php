@@ -5,7 +5,7 @@ date_default_timezone_set('Asia/Ho_Chi_Minh');
 mb_internal_encoding('UTF-8');
 
 define('APP_ROOT', dirname(__DIR__));
-define('APP_VERSION', '1.10.0');
+define('APP_VERSION', '1.10.1');
 // Ảnh tải lên: dung lượng tối đa và cạnh dài nhất sau khi thu nhỏ
 const IMG_MAX_BYTES = 3 * 1024 * 1024;
 const IMG_MAX_SIDE = 800;
@@ -48,13 +48,42 @@ require APP_ROOT . '/inc/fnb.php';
 ini_set('display_errors', defined('APP_DEBUG') && APP_DEBUG ? '1' : '0');
 error_reporting(E_ALL);
 
+/** Trang đang mở bằng https (kể cả khi đi qua CDN / proxy của hosting). */
+function is_https(): bool
+{
+    return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https'
+        || (string)($_SERVER['SERVER_PORT'] ?? '') === '443';
+}
+
+// Bảo mật chung: luôn dùng https, không cho trang web khác nhúng app vào (chống lừa bấm nút)
+if (PHP_SAPI !== 'cli') {
+    $__host = strtolower(preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? '')));
+    $__local = $__host === '' || in_array($__host, ['localhost', '127.0.0.1', '[::1]'], true) || preg_match('/\.(test|localhost)$/', $__host);
+    if (!is_https() && !$__local && in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true) && empty($_COOKIE['qlq_hs'])) {
+        // Cookie ngắn hạn chống vòng lặp chuyển trang nếu hosting không báo được https
+        setcookie('qlq_hs', '1', ['expires' => time() + 60, 'path' => '/', 'samesite' => 'Lax']);
+        header('Location: https://' . $__host . ($_SERVER['REQUEST_URI'] ?? '/'), true, 302);
+        exit;
+    }
+    header('X-Frame-Options: SAMEORIGIN');
+    header("Content-Security-Policy: frame-ancestors 'self'");
+    header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+    header('Permissions-Policy: camera=(self), microphone=(), geolocation=()');
+    if (is_https()) {
+        header('Strict-Transport-Security: max-age=15552000');
+    }
+    unset($__host, $__local);
+}
+
 session_name('qlq_sess');
 session_set_cookie_params([
     'lifetime' => 0,
     'path' => '/',
     'httponly' => true,
     'samesite' => 'Lax',
-    'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+    'secure' => is_https(),
 ]);
 session_start();
 
@@ -154,7 +183,7 @@ function url(string $page, array $params = []): string
 
 function base_url(): string
 {
-    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+    $scheme = is_https() ? 'https' : 'http';
     $dir = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/');
     return $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . $dir . '/';
 }
@@ -319,6 +348,13 @@ function current_user(): ?array
         $u = null;
         if (!empty($_SESSION['uid'])) {
             $u = q('SELECT * FROM users WHERE id = ? AND active = 1', [$_SESSION['uid']])->fetch() ?: null;
+            // Mật khẩu đã đổi ở nơi khác: phiên đăng nhập bằng mật khẩu cũ tự hết hiệu lực
+            if ($u && isset($_SESSION['pv']) && (int)$_SESSION['pv'] !== (int)($u['pass_ver'] ?? 0)) {
+                unset($_SESSION['uid'], $_SESSION['pv'], $_SESSION['impersonated_by'], $_SESSION['impersonate_shop']);
+                $u = null;
+            } elseif ($u && session_status() === PHP_SESSION_ACTIVE) {
+                $_SESSION['pv'] = (int)($u['pass_ver'] ?? 0);
+            }
         }
     }
     return $u;

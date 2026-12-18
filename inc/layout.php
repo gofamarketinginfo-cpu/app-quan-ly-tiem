@@ -164,7 +164,7 @@ function layout_start(string $title, bool $nav = true): void
         $defs['bookings'] = [$ind['booking_word'], 'calendar'];
     }
     $defs['customers'] = [$ind['customer_word'], 'users'];
-    if (has_records($shop)) {
+    if (has_records($shop) && can_view_records()) {
         $defs['records'] = [record_type($shop)['word'], 'file'];
     }
     $defs['debts'] = ['Công nợ', 'book'];

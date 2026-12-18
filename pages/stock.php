@@ -272,7 +272,7 @@ $defKind = industry($shop)['group'] === 'retail' ? 'sell' : 'mat'; ?>
   var MAT = <?= json_encode(material_word(), JSON_UNESCAPED_UNICODE) ?>, DEFKIND = '<?= $defKind ?>';
   var rows = [], tbl = document.getElementById('intbl'), pick = document.getElementById('pick'), list = document.getElementById('picklist'), hits = [], cur = -1;
   var fmt = function (n) { return Math.round(n).toLocaleString('vi-VN') + ' đ'; };
-  var esc = function (s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); };
   var num = function (v) { v = String(v || '').replace(/\s/g, '').replace(',', '.'); return parseFloat(v) || 0; };
   // Bỏ dấu để "bo" tìm ra "Bơ", "Bò"; chuẩn hóa NFC/NFD (bộ gõ Unikey, điện thoại khác nhau).
   var fold = function (s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/\s+/g, ' ').trim(); };
