@@ -8,8 +8,8 @@ echo json_encode([
     'start_url' => './index.php',
     'scope' => './',
     'display' => 'standalone',
-    'background_color' => '#2d5f8f',
-    'theme_color' => '#2d5f8f',
+    'background_color' => '#2d6fae',
+    'theme_color' => '#2d6fae',
     'lang' => 'vi',
     'icons' => [
         ['src' => 'assets/icon-192.png', 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any maskable'],

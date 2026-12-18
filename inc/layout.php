@@ -10,7 +10,7 @@ function head_tags(string $title): void
 {
     ?><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#2d5f8f">
+<meta name="theme-color" content="#2d6fae">
 <link rel="manifest" href="manifest.php">
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
 <link rel="icon" href="assets/favicon-64.png" type="image/png" sizes="64x64">
