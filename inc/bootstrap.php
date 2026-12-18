@@ -10,9 +10,9 @@ define('APP_VERSION', '1.14.0');
 const IMG_MAX_BYTES = 3 * 1024 * 1024;
 const IMG_MAX_SIDE = 800;
 
-// Giới hạn gói Free: đủ quản lý trọn vẹn tiệm nhỏ, chỉ chặn tài khoản rác (v1.14.0)
+// Giới hạn gói Free (v1.14.0): đủ cho tiệm nhỏ 1 chủ + vài thợ
 const PLAN_LIMITS = [
-    'free' => ['users' => 20, 'products' => 5000, 'bookings_month' => 1000000, 'report_days' => 3650],
+    'free' => ['users' => 5, 'products' => 500, 'bookings_month' => 1000000, 'report_days' => 90],
     'basic' => ['users' => 1000, 'products' => 100000, 'bookings_month' => 1000000, 'report_days' => 3650],
     'pro'  => ['users' => 1000, 'products' => 100000, 'bookings_month' => 1000000, 'report_days' => 3650],
 ];

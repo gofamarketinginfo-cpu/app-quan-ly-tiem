@@ -16,7 +16,7 @@ $freeItems = [
     ['🧑‍🤝‍🧑', 'Nhân viên và phân quyền', 'Đến ' . $fl['users'] . ' tài khoản. Nhân viên chỉ bán hàng, doanh thu chỉ chủ tiệm xem.'],
     ['🗂️', number_format($fl['products'], 0, ',', '.') . ' dịch vụ / món / sản phẩm', 'Có sẵn danh sách mẫu theo ngành, chỉ cần sửa giá cho đúng tiệm.'],
     ['📊', 'Xuất Excel, nhật ký, sao lưu', 'Tải dữ liệu về máy bất cứ lúc nào. Dữ liệu được sao lưu tự động mỗi đêm.'],
-    ['💬', 'Hỗ trợ miễn phí qua Zalo', 'Nhắn Zalo hoặc gọi hotline, có nhóm Zalo riêng cho chủ tiệm.'],
+    ['💬', 'Hỗ trợ miễn phí qua Zalo', 'Bấm nút Hỗ trợ trong app để nhắn Zalo, được trả lời nhanh.'],
 ];
 $tagline = setting('tagline', 'Phần mềm quản lý bán hàng miễn phí cho cửa hàng, quán ăn, salon, phòng khám, phòng tập');
 ?><!DOCTYPE html>
