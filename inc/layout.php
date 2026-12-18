@@ -53,6 +53,7 @@ function icon(string $name): string
         'book' => '<path d="M4 4a2 2 0 0 1 2-2h13v18H6a2 2 0 0 0-2 2z"/><path d="M4 20V4M9 7h6M9 11h6"/>',
         'file' => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
         'chef' => '<path d="M6 13.9A4 4 0 0 1 7 6a5 5 0 0 1 10 0 4 4 0 0 1 1 7.9V20H6z"/><path d="M6 17h12"/>',
+        'tool' => '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
         'more' => '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
     ];
     return '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . ($p[$name] ?? '') . '</svg>';
@@ -183,6 +184,9 @@ function layout_start(string $title, bool $nav = true): void
     if ($u['role'] === 'owner') {
         if (!empty($ind['qr'])) {
             $defs['qr'] = ['Mã QR', 'qr'];
+        }
+        if (!is_support_mode()) {
+            $defs['equipment'] = ['Thiết bị', 'tool'];
         }
         $defs['staff'] = [$ind['staff_word'] === 'Nhân viên' ? 'Nhân viên' : $ind['staff_word'] . ' / Nhân viên', 'staff'];
         if (!is_support_mode()) {
