@@ -71,16 +71,41 @@ function initials(string $name): string
  * Khung giao diện chung (menu bên trái trên máy tính, thanh dưới trên điện thoại).
  * $items: key => [label, icon, href, active(bool), badge(bool)]
  */
-function shell_start(string $brandHtml, string $brandSub, array $items, array $bottom, string $userName, string $logoutHref, string $pageTitle, bool $dark = false, array $userMenu = [], string $userSub = ''): void
+function shell_start(string $brandHtml, string $brandSub, array $items, array $bottom, string $userName, string $logoutHref, string $pageTitle, bool $dark = false, array $userMenu = [], string $userSub = '', array $groups = []): void
 {
+    // Nhóm mục menu: nhóm chỉ còn 1 mục thì hiện thẳng mục đó, không cần nhóm
+    $groupOf = [];
+    foreach ($groups as $g => [, , $keys]) {
+        $keys = array_values(array_filter($keys, fn($k) => isset($items[$k])));
+        if (count($keys) > 1) {
+            foreach ($keys as $k) {
+                $groupOf[$k] = $g;
+            }
+            $groups[$g][2] = $keys;
+        }
+    }
+    $link = function (string $k, array $it): void {
+        [$label, $ico, $href, $on, $badge] = $it;
+        ?><a href="<?= h($href) ?>" class="<?= $on ? 'on' : '' ?>"<?= $k === 'site' ? ' target="_blank"' : '' ?>><?= icon($ico) ?><span><?= h($label) ?></span><?php if ($badge): ?><span class="badge" data-live-badge hidden></span><?php endif; ?></a><?php
+    };
     $GLOBALS['qlq_shell'] = true;
     ?>
 <div class="shell<?= $dark ? ' is-admin' : '' ?>">
   <aside class="side" id="side">
     <div class="side-brand"><?= $brandHtml ?><small><?= h($brandSub) ?></small></div>
     <nav class="menu">
-      <?php foreach ($items as $k => [$label, $ico, $href, $on, $badge]): ?>
-        <a href="<?= h($href) ?>" class="<?= $on ? 'on' : '' ?>"<?= $k === 'site' ? ' target="_blank"' : '' ?>><?= icon($ico) ?><span><?= h($label) ?></span><?php if ($badge): ?><span class="badge" data-live-badge hidden></span><?php endif; ?></a>
+      <?php // Mục dùng hằng ngày hiện thẳng, các mục còn lại gom vào nhóm bấm để mở
+      foreach ($items as $k => $it) {
+          if (!isset($groupOf[$k])) { $link($k, $it); }
+      }
+      foreach ($groups as $g => [$gLabel, $gIco, $gKeys]):
+          if (!in_array($g, $groupOf, true)) { continue; }
+          $gOn = false;
+          foreach ($gKeys as $gk) { $gOn = $gOn || $items[$gk][3]; } ?>
+        <details class="mgrp<?= $gOn ? ' has-on' : '' ?>" data-g="<?= h($g) ?>"<?= $gOn ? ' open' : '' ?>>
+          <summary><?= icon($gIco) ?><span><?= h($gLabel) ?></span><i class="mgrp-car" aria-hidden="true"></i></summary>
+          <div class="mgrp-items"><?php foreach ($gKeys as $gk) { $link($gk, $items[$gk]); } ?></div>
+        </details>
       <?php endforeach; ?>
     </nav>
     <div class="side-user">
@@ -116,6 +141,17 @@ function shell_start(string $brandHtml, string $brandSub, array $items, array $b
     <script>
     (function () {
       var b = document.body;
+      // Nhớ nhóm menu nào đang mở
+      var ks = 'qlq-menu-open', open = {};
+      try { open = JSON.parse(localStorage.getItem(ks) || '{}'); } catch (e) {}
+      document.querySelectorAll('.mgrp').forEach(function (d) {
+        if (open[d.dataset.g]) d.open = true;
+        d.addEventListener('toggle', function () {
+          if (d.classList.contains('has-on')) return;
+          open[d.dataset.g] = d.open ? 1 : 0;
+          try { localStorage.setItem(ks, JSON.stringify(open)); } catch (e) {}
+        });
+      });
       document.getElementById('hamb').onclick = function () { b.classList.add('side-open'); };
       document.getElementById('scrim').onclick = function () { b.classList.remove('side-open'); };
       var who = document.getElementById('who'), um = document.getElementById('user-menu');
@@ -221,9 +257,15 @@ function layout_start(string $title, bool $nav = true): void
         }
     }
     $sub = $ind['name'] . ' · Gói ' . PLAN_NAMES[effective_plan($shop)];
+    $groups = [
+        'cust' => ['Chăm sóc khách', 'users', ['customers', 'records', 'packages', 'debts']],
+        'goods' => ['Hàng hóa & kho', 'box', ['products', 'stock', 'equipment']],
+        'money' => ['Tiền & báo cáo', 'chart', ['report', 'cashbook', 'shift', 'export']],
+        'manage' => ['Quản lý tiệm', 'settings', ['staff', 'qr']],
+    ];
     shell_start('<a class="brand" href="' . url('dashboard') . '"><span class="brand-ico">' . $ind['icon'] . '</span><b>' . h($shop['name']) . '</b></a>',
         $sub, $items, $bottom, $u['name'], url('logout'), $items[$active][0] ?? $userMenu[$active][0] ?? $title, false,
-        $userMenu, (is_support_mode() ? 'Quản trị hỗ trợ' : ($u['role'] === 'owner' ? 'Chủ tiệm' : 'Nhân viên')) . ' · ' . $shop['name']);
+        $userMenu, (is_support_mode() ? 'Quản trị hỗ trợ' : ($u['role'] === 'owner' ? 'Chủ tiệm' : 'Nhân viên')) . ' · ' . $shop['name'], $groups);
     if ((!empty($ind['qr']) || has_kitchen($shop) || $ind['booking']) && !is_support_mode()): ?>
 <script id="qlq-alerts" data-shop="<?= (int)$shop['id'] ?>" data-qr="<?= !empty($ind['qr']) ? 1 : 0 ?>" data-kitchen="<?= has_kitchen($shop) ? 1 : 0 ?>" data-book="<?= $ind['booking'] ? 1 : 0 ?>" data-merged="<?= $merged ? 1 : 0 ?>" data-bw="<?= h($ind['booking_word']) ?>" data-page="<?= h($active) ?>"></script>
 <script src="assets/alerts.js?v=<?= APP_VERSION ?>" defer></script>
