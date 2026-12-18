@@ -7,6 +7,10 @@ $type = record_type($shop);
 if (!$type) {
     redirect(url('dashboard'));
 }
+if (!can_view_records($user)) {
+    flash('Chủ tiệm chưa cho bạn xem ' . mb_strtolower($type['word']) . ' của khách. Nhờ chủ tiệm bật quyền trong mục Nhân viên.', 'err');
+    redirect(url('dashboard'));
+}
 $isOwner = $user['role'] === 'owner';
 $ind = industry();
 $cword = $ind['customer_word'];
@@ -50,7 +54,8 @@ if ($id && !$rec) {
     flash('Không tìm thấy hồ sơ.', 'err');
     redirect(url('records'));
 }
-$canEdit = fn(array $r): bool => $isOwner || $r['user_name'] === $user['name'];
+// Người lập hồ sơ được sửa (hồ sơ cũ chưa ghi id người lập thì so theo tên)
+$canEdit = fn(array $r): bool => $isOwner || ($r['user_id'] !== null ? (int)$r['user_id'] === (int)$user['id'] : $r['user_name'] === $user['name']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = post('action');
@@ -131,8 +136,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $cid = find_or_create_customer($sid, post('name') ?: $phone, $phone);
             $oid = (int)post('order_id');
             $oid = $oid && q('SELECT id FROM orders WHERE id = ? AND shop_id = ?', [$oid, $sid])->fetch() ? $oid : null;
-            q('INSERT INTO visit_records (shop_id, customer_id, order_id, ref, ref_key, data, items, photos, next_date, user_name) VALUES (?,?,?,?,?,?,?,?,?,?)',
-                [$sid, $cid, $oid, $ref ?: null, $ref ? plate_key($ref) : null, $json($data), $json($items), $json($photos), $next, $user['name']]);
+            q('INSERT INTO visit_records (shop_id, customer_id, order_id, ref, ref_key, data, items, photos, next_date, user_name, user_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+                [$sid, $cid, $oid, $ref ?: null, $ref ? plate_key($ref) : null, $json($data), $json($items), $json($photos), $next, $user['name'], (int)$user['id']]);
             $rid = (int)db()->lastInsertId();
             log_activity('record', 'Lập ' . mb_strtolower($type['word']) . ' cho ' . $phone . ($ref ? ' (' . $ref . ')' : ''), $oid);
         }
@@ -285,7 +290,7 @@ if (isset($_GET['new']) || $rec) {
   });
   var phone = document.getElementById('phonein'), name = document.getElementById('namein'), ref = document.getElementById('refin'), prev = document.getElementById('recprev');
   if (!phone) return;
-  var esc = function (s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); };
   function show(j) {
     if (j.phone && !phone.value) phone.value = j.phone;
     if (j.name && !name.value) name.value = j.name;

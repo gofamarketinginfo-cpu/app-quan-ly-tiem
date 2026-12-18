@@ -118,7 +118,7 @@ layout_start($c['name']);
 <script>document.querySelectorAll('.pkrow-edit').forEach(function (d) { d.addEventListener('toggle', function () { var r = d.closest('tr').nextElementSibling; if (r && r.classList.contains('pkedit')) r.hidden = !d.open; }); });</script>
 <?php endif; ?>
 <?php endif; ?>
-<?php if (has_records()): $rt = record_type(); $recs = customer_records($sid, $id); ?>
+<?php if (has_records() && can_view_records()): $rt = record_type(); $recs = customer_records($sid, $id); ?>
 <h2><?= h($rt['word']) ?> (<?= count($recs) ?>)</h2>
 <p><a class="btn small" href="<?= url('records', ['new' => 1, 'phone' => $c['phone']]) ?>">+ <?= h($rt['new']) ?></a></p>
 <?php if ($recs): ?><div class="list">

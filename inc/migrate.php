@@ -3,7 +3,7 @@
  * Nâng cấp database. Chạy nhiều lần vẫn an toàn, không xóa dữ liệu.
  * schema.sql = cấu trúc bản 0.1.0; các bước dưới đây nâng lên bản mới nhất.
  */
-const SCHEMA_VERSION = 17;
+const SCHEMA_VERSION = 18;
 
 function mig_column_exists(PDO $pdo, string $table, string $col): bool
 {
@@ -471,6 +471,20 @@ function run_migrations(PDO $pdo): array
             KEY idx_shop (shop_id, status)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
         $done[] = 'Nâng database lên phiên bản 17 (nhập hàng theo thùng, danh sách thiết bị).';
+    }
+
+    if ($ver < 18) {
+        // Bảo mật v1.10.1: quyền xem hồ sơ khách, đổi mật khẩu thì đăng xuất máy khác, hồ sơ ghi người lập theo id
+        if (!mig_column_exists($pdo, 'users', 'can_view_records')) {
+            $pdo->exec('ALTER TABLE users ADD can_view_records TINYINT(1) NOT NULL DEFAULT 1');
+        }
+        if (!mig_column_exists($pdo, 'users', 'pass_ver')) {
+            $pdo->exec('ALTER TABLE users ADD pass_ver INT UNSIGNED NOT NULL DEFAULT 0');
+        }
+        if (!mig_column_exists($pdo, 'visit_records', 'user_id')) {
+            $pdo->exec('ALTER TABLE visit_records ADD user_id INT UNSIGNED DEFAULT NULL');
+        }
+        $done[] = 'Nâng database lên phiên bản 18 (quyền xem hồ sơ khách, đăng xuất máy khác khi đổi mật khẩu).';
     }
 
     $pdo->prepare("REPLACE INTO settings (k, v) VALUES ('schema_version', ?)")->execute([(string)SCHEMA_VERSION]);

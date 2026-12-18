@@ -47,6 +47,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Yêu cầu không hợp lệ.';
     } elseif (count($_SESSION['qr_count']) >= 15 || attempts_count('qr', $sid . '|' . client_ip(), 60) >= 120) {
         $error = 'Bạn đã gửi quá nhiều lần. Vui lòng gọi nhân viên.';
+    } elseif ($table === '' && attempts_count('qr_counter', (string)$sid, 60) >= 100) {
+        // Link "Tại quầy" không gắn bàn nên không có mã ký: giới hạn tổng số đơn mỗi giờ để chống đơn rác
+        $error = 'Tiệm đang nhận quá nhiều đơn qua link này. Vui lòng gọi nhân viên.';
     } elseif (!$lines) {
         $error = 'Bạn chưa chọn ' . ($isFood ? 'món' : 'dịch vụ') . ' nào.';
     } elseif ($phone !== '' && !valid_phone($phone)) {
@@ -60,6 +63,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $o = add_to_table_order($sid, $table, $lines, 'qr', $cid, $note !== '' ? $note : null, true);
         $_SESSION['qr_count'][] = time();
         attempt_add('qr', $sid . '|' . client_ip());
+        if ($table === '') {
+            attempt_add('qr_counter', (string)$sid);
+        }
         $_SESSION['qr_orders'][$sid] = $o['token'];
         redirect($self . '&ok=1');
     }
@@ -142,7 +148,7 @@ foreach ($products as $p) {
 (function () {
   // cart: key -> {id, qty, name, price, opt, note}; món có size/topping: mỗi kiểu chọn là 1 dòng
   var cart = {}, order = [], fmt = function (n) { return n.toLocaleString('vi-VN') + ' đ'; };
-  var esc = function (s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); };
   function update() {
     var n = 0, sum = 0, rows = '', per = {};
     order.forEach(function (k) {

@@ -27,9 +27,27 @@ try {
 $ver = mig_current_version($pdo);
 $hasAdmin = $ver >= 2 && mig_admin_count($pdo) > 0;
 
+// Chống dò mật khẩu: sai 5 lần trong 1 giờ (theo mạng) thì khóa 1 giờ
+$ip = substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
+$fails = function () use ($pdo, $ip): int {
+    try {
+        $st = $pdo->prepare("SELECT COUNT(*) FROM attempts WHERE kind = 'upgrade_ip' AND k = ? AND created_at >= NOW() - INTERVAL 60 MINUTE");
+        $st->execute([$ip]);
+        return (int)$st->fetchColumn();
+    } catch (Throwable $ex) {
+        return 0; // database bản rất cũ chưa có bảng attempts
+    }
+};
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (!hash_equals((string)DB_PASS, (string)($_POST['dbpass'] ?? ''))) {
+    if ($fails() >= 5) {
+        $error = 'Nhập sai quá nhiều lần. Vui lòng thử lại sau 1 giờ.';
+    } elseif (!hash_equals((string)DB_PASS, (string)($_POST['dbpass'] ?? ''))) {
         $error = 'Mật khẩu database không đúng.';
+        try {
+            $pdo->prepare("INSERT INTO attempts (kind, k) VALUES ('upgrade_ip', ?)")->execute([$ip]);
+        } catch (Throwable $ex) {
+        }
         usleep(800000);
     } else {
         try {

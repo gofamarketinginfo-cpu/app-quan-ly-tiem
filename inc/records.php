@@ -74,6 +74,16 @@ function has_records(?array $shop = null): bool
     return record_type($shop) !== null;
 }
 
+/** Ai được xem hồ sơ khách (bệnh án, liệu trình...): chủ tiệm, hoặc nhân viên được chủ tiệm cho phép. */
+function can_view_records(?array $u = null): bool
+{
+    $u = $u ?? current_user();
+    if (!$u) {
+        return false;
+    }
+    return $u['role'] === 'owner' || !empty($u['can_view_records']);
+}
+
 function record_data(array $r): array
 {
     $d = json_decode((string)$r['data'], true);
