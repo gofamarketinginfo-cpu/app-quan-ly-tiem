@@ -4,6 +4,20 @@ if (current_user()) {
 }
 $hotline = setting('hotline');
 $zalo = setting('zalo');
+$fl = PLAN_LIMITS['free'];
+$freeItems = [
+    ['🧾', 'Bán hàng, in hóa đơn', 'Không giới hạn hóa đơn. In máy in nhiệt 80mm, 58mm hoặc A6, gửi link hóa đơn qua Zalo.'],
+    ['📱', 'QR chuyển khoản trên hóa đơn', 'Mã VietQR đúng số tiền, khách quét là chuyển, không nhầm lẫn.'],
+    ['📅', 'Đặt lịch online', $fl['bookings_month'] >= 100000 ? 'Không giới hạn lịch hẹn. Khách tự chọn dịch vụ, người làm, giờ trống.' : $fl['bookings_month'] . ' lịch hẹn mỗi tháng. Khách tự chọn dịch vụ, người làm, giờ trống.'],
+    ['🍽️', 'Gọi món bằng QR tại bàn', 'Khách quét mã, tự gọi món. Màn hình bếp / pha chế nhận món ngay.'],
+    ['👥', 'Khách hàng, công nợ, thẻ liệu trình', 'Lưu khách theo số điện thoại, lịch sử mua, ghi nợ, gói buổi / thẻ thành viên.'],
+    ['📦', 'Kho hàng', 'Nhập hàng theo thùng, quét mã vạch, cảnh báo sắp hết, xem hàng đã dùng.'],
+    ['💰', 'Doanh thu, sổ thu chi, chốt ca', 'Doanh thu theo ngày, tiền mặt / chuyển khoản, lãi gộp, ghi chi phí, đối chiếu tiền cuối ca.'],
+    ['🧑‍🤝‍🧑', 'Nhân viên và phân quyền', 'Đến ' . $fl['users'] . ' tài khoản. Nhân viên chỉ bán hàng, doanh thu chỉ chủ tiệm xem.'],
+    ['🗂️', number_format($fl['products'], 0, ',', '.') . ' dịch vụ / món / sản phẩm', 'Có sẵn danh sách mẫu theo ngành, chỉ cần sửa giá cho đúng tiệm.'],
+    ['📊', 'Xuất Excel, nhật ký, sao lưu', 'Tải dữ liệu về máy bất cứ lúc nào. Dữ liệu được sao lưu tự động mỗi đêm.'],
+    ['💬', 'Hỗ trợ miễn phí qua Zalo', 'Nhắn Zalo hoặc gọi hotline, có nhóm Zalo riêng cho chủ tiệm.'],
+];
 $tagline = setting('tagline', 'Phần mềm quản lý bán hàng miễn phí cho cửa hàng, quán ăn, salon, phòng khám, phòng tập');
 ?><!DOCTYPE html>
 <html lang="vi">
@@ -55,7 +69,7 @@ $tagline = setting('tagline', 'Phần mềm quản lý bán hàng miễn phí ch
   </section>
 
   <section class="sec">
-    <div class="sec-head"><span class="kicker">Tính năng</span><h2>Có gì trong gói Free?</h2><p>Đủ để vận hành tiệm hằng ngày, không tốn đồng nào.</p></div>
+    <div class="sec-head"><span class="kicker">Tính năng nổi bật</span><h2>Bán hàng nhanh, khách hài lòng</h2><p>Đủ để vận hành tiệm hằng ngày, không tốn đồng nào.</p></div>
     <div class="features">
       <div class="card"><div class="fi">🧾</div><b>Bán hàng nhanh</b><p>Bấm chọn dịch vụ, món, tính tiền, giảm giá. Hóa đơn in được hoặc gửi link qua Zalo.</p></div>
       <div class="card"><div class="fi">📱</div><b>QR chuyển khoản</b><p>Hóa đơn tự hiện mã VietQR đúng số tiền, khách quét là chuyển, không nhầm lẫn.</p></div>
@@ -84,17 +98,14 @@ $tagline = setting('tagline', 'Phần mềm quản lý bán hàng miễn phí ch
     </div>
   </section>
 
-  <section class="sec">
-    <div class="sec-head"><span class="kicker">Bảng giá</span><h2>Bắt đầu miễn phí, nâng cấp khi cần</h2></div>
-    <div class="pricing">
-      <div class="card featured"><h3>Free</h3><div class="price">0 đ</div>
-        <ul><li>1 chi nhánh, 3 người dùng</li><li>100 dịch vụ / món</li><li>300 lịch hẹn mỗi tháng</li><li>Doanh thu 30 ngày</li></ul>
-        <a class="btn full" href="<?= url('register') ?>">Dùng miễn phí</a></div>
-      <div class="card"><h3>Cơ bản</h3><div class="price"><?= h(setting('price_basic', '99.000')) ?> đ<small>/tháng</small></div>
-        <ul><li>Không giới hạn nhân viên, dịch vụ, lịch hẹn</li><li>Báo cáo toàn bộ lịch sử</li><li>Tích điểm khách hàng (sắp có)</li></ul></div>
-      <div class="card"><h3>Pro</h3><div class="price"><?= h(setting('price_pro', '199.000')) ?> đ<small>/tháng</small></div>
-        <ul><li>Mọi thứ trong gói Cơ bản</li><li>Tự động nhắc lịch qua Zalo (sắp có)</li><li>Nhiều chi nhánh (sắp có)</li></ul></div>
+  <section class="sec" id="mien-phi">
+    <div class="sec-head"><span class="kicker">Gói miễn phí</span><h2>Gói miễn phí gồm những gì?</h2><p>Đủ để quản lý trọn vẹn một tiệm nhỏ. Không giới hạn thời gian, không cần thẻ ngân hàng.</p></div>
+    <div class="free-list">
+      <?php foreach ($freeItems as [$fi, $ft, $fd]): ?>
+        <div class="free-item"><i><?= $fi ?></i><span><b><?= h($ft) ?></b><small><?= h($fd) ?></small></span></div>
+      <?php endforeach; ?>
     </div>
+    <p class="free-note"><a class="btn big" href="<?= url('register') ?>">Tạo tiệm miễn phí →</a></p>
   </section>
 
   <div class="card c install-tip">

@@ -5,14 +5,14 @@ date_default_timezone_set('Asia/Ho_Chi_Minh');
 mb_internal_encoding('UTF-8');
 
 define('APP_ROOT', dirname(__DIR__));
-define('APP_VERSION', '1.13.0');
+define('APP_VERSION', '1.14.0');
 // Ảnh tải lên: dung lượng tối đa và cạnh dài nhất sau khi thu nhỏ
 const IMG_MAX_BYTES = 3 * 1024 * 1024;
 const IMG_MAX_SIDE = 800;
 
-// Giới hạn gói Free
+// Giới hạn gói Free: đủ quản lý trọn vẹn tiệm nhỏ, chỉ chặn tài khoản rác (v1.14.0)
 const PLAN_LIMITS = [
-    'free' => ['users' => 3, 'products' => 100, 'bookings_month' => 300, 'report_days' => 30],
+    'free' => ['users' => 20, 'products' => 5000, 'bookings_month' => 1000000, 'report_days' => 3650],
     'basic' => ['users' => 1000, 'products' => 100000, 'bookings_month' => 1000000, 'report_days' => 3650],
     'pro'  => ['users' => 1000, 'products' => 100000, 'bookings_month' => 1000000, 'report_days' => 3650],
 ];
@@ -440,7 +440,7 @@ function limit_of(string $key, ?array $shop = null): int
 
 function upgrade_note(string $what): string
 {
-    return 'Gói Free giới hạn ' . $what . '. Nâng cấp gói để dùng thêm.';
+    return 'Tiệm đã dùng tối đa ' . $what . '. Cần thêm, vui lòng nhắn mục Hỗ trợ.';
 }
 
 function industry_type(string $industry): string
