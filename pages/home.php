@@ -29,7 +29,7 @@ $tagline = setting('tagline', 'Phần mềm quản lý bán hàng miễn phí ch
 <header class="hero">
   <nav class="hnav">
     <span class="logo"><?= brand_html() ?></span>
-    <span><a class="login-link" href="<?= url('login') ?>">Đăng nhập</a><a class="btn small" href="<?= url('register') ?>">Đăng ký miễn phí</a></span>
+    <span class="hnav-r"><?php if ($zalo): ?><a class="hnav-zalo" href="<?= h(zalo_link($zalo)) ?>" target="_blank" rel="noopener" title="Nhắn Zalo hỗ trợ"><i>Zalo</i><span>Hỗ trợ</span></a><?php endif; ?><a class="login-link" href="<?= url('login') ?>">Đăng nhập</a><a class="btn small" href="<?= url('register') ?>">Đăng ký miễn phí</a></span>
   </nav>
   <div class="hero-grid">
     <div class="hero-in">
