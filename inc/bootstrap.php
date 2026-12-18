@@ -12,7 +12,7 @@ const IMG_MAX_SIDE = 800;
 
 // Giới hạn gói Free (v1.14.0): đủ cho tiệm nhỏ 1 chủ + vài thợ
 const PLAN_LIMITS = [
-    'free' => ['users' => 5, 'products' => 500, 'bookings_month' => 1000000, 'report_days' => 90],
+    'free' => ['users' => 3, 'products' => 200, 'bookings_month' => 1000000, 'report_days' => 90],
     'basic' => ['users' => 1000, 'products' => 100000, 'bookings_month' => 1000000, 'report_days' => 3650],
     'pro'  => ['users' => 1000, 'products' => 100000, 'bookings_month' => 1000000, 'report_days' => 3650],
 ];

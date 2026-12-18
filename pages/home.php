@@ -12,7 +12,7 @@ $freeItems = [
     ['🍽️', 'Gọi món bằng QR tại bàn', 'Khách quét mã, tự gọi món. Màn hình bếp / pha chế nhận món ngay.'],
     ['👥', 'Khách hàng, công nợ, thẻ liệu trình', 'Lưu khách theo số điện thoại, lịch sử mua, ghi nợ, gói buổi / thẻ thành viên.'],
     ['📦', 'Kho hàng', 'Nhập hàng theo thùng, quét mã vạch, cảnh báo sắp hết, xem hàng đã dùng.'],
-    ['💰', 'Doanh thu, sổ thu chi, chốt ca', 'Doanh thu theo ngày, tiền mặt / chuyển khoản, lãi gộp, ghi chi phí, đối chiếu tiền cuối ca.'],
+    ['💰', 'Doanh thu, sổ thu chi, chốt ca', 'Xem doanh thu ' . $fl['report_days'] . ' ngày gần nhất, tiền mặt / chuyển khoản, lãi gộp, ghi chi phí, đối chiếu tiền cuối ca.'],
     ['🧑‍🤝‍🧑', 'Nhân viên và phân quyền', 'Đến ' . $fl['users'] . ' tài khoản. Nhân viên chỉ bán hàng, doanh thu chỉ chủ tiệm xem.'],
     ['🗂️', number_format($fl['products'], 0, ',', '.') . ' dịch vụ / món / sản phẩm', 'Có sẵn danh sách mẫu theo ngành, chỉ cần sửa giá cho đúng tiệm.'],
     ['📊', 'Xuất Excel, nhật ký, sao lưu', 'Tải dữ liệu về máy bất cứ lúc nào. Dữ liệu được sao lưu tự động mỗi đêm.'],
@@ -99,7 +99,7 @@ $tagline = setting('tagline', 'Phần mềm quản lý bán hàng miễn phí ch
   </section>
 
   <section class="sec" id="mien-phi">
-    <div class="sec-head"><span class="kicker">Gói miễn phí</span><h2>Gói miễn phí gồm những gì?</h2><p>Đủ để quản lý trọn vẹn một tiệm nhỏ. Không giới hạn thời gian, không cần thẻ ngân hàng.</p></div>
+    <div class="sec-head"><span class="kicker">Gói miễn phí</span><h2>Gói miễn phí gồm những gì?</h2><p>Đủ để quản lý trọn vẹn một tiệm nhỏ (1 cửa hàng, chưa gồm chi nhánh). Không giới hạn thời gian, không cần thẻ ngân hàng.</p></div>
     <div class="free-list">
       <?php foreach ($freeItems as [$fi, $ft, $fd]): ?>
         <div class="free-item"><i><?= $fi ?></i><span><b><?= h($ft) ?></b><small><?= h($fd) ?></small></span></div>
