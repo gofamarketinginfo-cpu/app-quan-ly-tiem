@@ -55,6 +55,7 @@ function icon(string $name): string
         'file' => '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/>',
         'chef' => '<path d="M6 13.9A4 4 0 0 1 7 6a5 5 0 0 1 10 0 4 4 0 0 1 1 7.9V20H6z"/><path d="M6 17h12"/>',
         'tool' => '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+        'help' => '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
         'more' => '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
     ];
     return '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . ($p[$name] ?? '') . '</svg>';
@@ -72,7 +73,7 @@ function initials(string $name): string
  * Khung giao diện chung (menu bên trái trên máy tính, thanh dưới trên điện thoại).
  * $items: key => [label, icon, href, active(bool), badge(bool)]
  */
-function shell_start(string $brandHtml, string $brandSub, array $items, array $bottom, string $userName, string $logoutHref, string $pageTitle, bool $dark = false, array $userMenu = [], string $userSub = '', array $groups = []): void
+function shell_start(string $brandHtml, string $brandSub, array $items, array $bottom, string $userName, string $logoutHref, string $pageTitle, bool $dark = false, array $userMenu = [], string $userSub = '', array $groups = [], string $helpHref = ''): void
 {
     // Nhóm mục menu: nhóm chỉ còn 1 mục thì hiện thẳng mục đó, không cần nhóm
     $groupOf = [];
@@ -120,6 +121,7 @@ function shell_start(string $brandHtml, string $brandSub, array $items, array $b
     <header class="top">
       <button type="button" class="hamb" id="hamb" aria-label="Mở menu"><?= icon('menu') ?></button>
       <span class="top-title"><?= h($pageTitle) ?></span>
+      <?php if ($helpHref !== ''): ?><a class="top-help" href="<?= h($helpHref) ?>" title="Hỗ trợ: nhắn Zalo, gọi hotline"><?= icon('help') ?><span>Hỗ trợ</span></a><?php endif; ?>
       <div class="who-wrap">
         <button type="button" class="who" id="who" aria-haspopup="true" aria-expanded="false" title="Tài khoản, cài đặt"><span class="who-name"><?= h($userName) ?></span><span class="avatar sm"><?= h(initials($userName)) ?></span><span class="who-caret" aria-hidden="true">▾</span></button>
         <div class="user-menu" id="user-menu" hidden>
@@ -241,6 +243,9 @@ function layout_start(string $title, bool $nav = true): void
     if (!is_support_mode()) {
         $menuDefs['account'] = ['Tài khoản của tôi', 'key'];
     }
+    if ($u['role'] === 'owner' && !is_support_mode()) {
+        $menuDefs['support'] = ['Hỗ trợ', 'help'];
+    }
     $items = [];
     foreach ($defs as $k => [$label, $ico]) {
         $items[$k] = [$label, $ico, url($k), $active === $k, $k === ($merged ? 'bookings' : 'live')];
@@ -266,7 +271,8 @@ function layout_start(string $title, bool $nav = true): void
     ];
     shell_start('<a class="brand" href="' . url('dashboard') . '"><span class="brand-ico">' . $ind['icon'] . '</span><b>' . h($shop['name']) . '</b></a>',
         $sub, $items, $bottom, $u['name'], url('logout'), $items[$active][0] ?? $userMenu[$active][0] ?? $title, false,
-        $userMenu, (is_support_mode() ? 'Quản trị hỗ trợ' : ($u['role'] === 'owner' ? 'Chủ tiệm' : 'Nhân viên')) . ' · ' . $shop['name'], $groups);
+        $userMenu, (is_support_mode() ? 'Quản trị hỗ trợ' : ($u['role'] === 'owner' ? 'Chủ tiệm' : 'Nhân viên')) . ' · ' . $shop['name'], $groups,
+        $u['role'] === 'owner' && !is_support_mode() ? url('support') : '');
     if ((!empty($ind['qr']) || has_kitchen($shop) || $ind['booking']) && !is_support_mode()): ?>
 <script id="qlq-alerts" data-shop="<?= (int)$shop['id'] ?>" data-qr="<?= !empty($ind['qr']) ? 1 : 0 ?>" data-kitchen="<?= has_kitchen($shop) ? 1 : 0 ?>" data-book="<?= $ind['booking'] ? 1 : 0 ?>" data-merged="<?= $merged ? 1 : 0 ?>" data-bw="<?= h($ind['booking_word']) ?>" data-page="<?= h($active) ?>"></script>
 <script src="assets/alerts.js?v=<?= APP_VERSION ?>" defer></script>

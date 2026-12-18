@@ -38,7 +38,7 @@ layout_start('Doanh thu');
 <?php if ($otherCost > 0): ?><div class="stat"><span>Chi phí khác (sổ thu chi)</span><b class="num-out"><?= money($otherCost) ?></b></div>
 <div class="stat"><span>Lãi ước tính</span><b><?= money($total - $cogs - $otherCost) ?></b></div><?php endif; ?></div>
 <?php if ($cogs === 0): ?><p class="muted">Muốn biết lãi: nhập <b>giá vốn</b> cho <?= h(mb_strtolower(industry()['item'])) ?> (hoặc nhập hàng ở <a href="<?= url('stock') ?>">Kho hàng</a>), ghi chi phí ở <a href="<?= url('cashbook') ?>">Sổ thu chi</a>.</p><?php endif; ?>
-<?php if (current_shop()['plan'] === 'free'): ?><p class="muted">Gói Free xem được 30 ngày gần nhất. Xem dài hơn 30 ngày có ở gói nâng cấp.</p><?php endif; ?>
+<?php if (limit_of('report_days') < 3650): ?><p class="muted">Gói <?= h(PLAN_NAMES[effective_plan(current_shop())]) ?> xem được <?= limit_of('report_days') ?> ngày gần nhất.</p><?php endif; ?>
 <table class="tbl">
   <tr><th>Ngày</th><th class="r">HĐ</th><th class="r">Tiền mặt</th><th class="r">Chuyển khoản</th><th class="r">Tổng</th><th></th></tr>
   <?php foreach ($rows as $r): ?>

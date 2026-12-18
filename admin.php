@@ -250,8 +250,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect(aurl('shop', ['id' => $sid]));
     }
     if ($act === 'settings') {
-        foreach (['brand_name', 'tagline', 'hotline', 'zalo', 'price_basic', 'price_pro'] as $k) {
-            set_setting($k, mb_substr(post($k), 0, 200));
+        foreach (['brand_name', 'tagline', 'hotline', 'zalo', 'support_hours'] as $k) {
+            set_setting($k, mb_substr(trim(post($k)), 0, 200));
         }
         flash('Đã lưu cài đặt hệ thống.');
         redirect(aurl('settings'));
@@ -544,10 +544,11 @@ if ($a === 'settings') {
       <h3>Thương hiệu (hiện trên trang chủ)</h3>
       <label>Tên thương hiệu<input name="brand_name" value="<?= h(setting('brand_name')) ?>" placeholder="GOFAViet"></label>
       <label class="wide">Khẩu hiệu<input name="tagline" value="<?= h(setting('tagline')) ?>" placeholder="Phần mềm quản lý bán hàng miễn phí cho cửa hàng, quán ăn, salon, phòng khám, phòng tập"></label>
-      <label>Hotline hỗ trợ<input name="hotline" value="<?= h(setting('hotline')) ?>"></label>
-      <label>SĐT Zalo hỗ trợ<input name="zalo" value="<?= h(setting('zalo')) ?>"></label>
-      <label>Giá gói Cơ bản (đ/tháng)<input name="price_basic" value="<?= h(setting('price_basic')) ?>" placeholder="99.000"></label>
-      <label>Giá gói Pro (đ/tháng)<input name="price_pro" value="<?= h(setting('price_pro')) ?>" placeholder="199.000"></label>
+      <h3 class="wide" id="support">Hỗ trợ chủ tiệm (nút "Hỗ trợ" trong app)</h3>
+      <label>Hotline hỗ trợ<input name="hotline" value="<?= h(setting('hotline')) ?>" placeholder="0901 234 567"></label>
+      <label>SĐT Zalo hỗ trợ<input name="zalo" value="<?= h(setting('zalo')) ?>" placeholder="0901234567"></label>
+      <label>Giờ hỗ trợ<input name="support_hours" value="<?= h(setting('support_hours')) ?>" placeholder="8:00 - 21:00 hằng ngày"></label>
+      <p class="wide muted small" style="margin:0">Nút "Hỗ trợ" trong app của chủ tiệm mở Zalo tới số này. Để trống thì nút báo "đang cập nhật".</p>
       <div class="wide"><button class="btn">Lưu</button></div>
     </form>
     <?php
