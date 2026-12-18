@@ -453,6 +453,9 @@ function run_migrations(PDO $pdo): array
         if (!mig_column_exists($pdo, 'products', 'pack_qty')) {
             $pdo->exec('ALTER TABLE products ADD pack_qty DECIMAL(10,3) NOT NULL DEFAULT 0');
         }
+        if (!mig_column_exists($pdo, 'products', 'pack_name')) {
+            $pdo->exec('ALTER TABLE products ADD pack_name VARCHAR(20) DEFAULT NULL');
+        }
         // Máy móc, thiết bị mua 1 lần dùng lâu (không phải hàng tồn kho)
         $pdo->exec("CREATE TABLE IF NOT EXISTS equipment (
             id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

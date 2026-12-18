@@ -700,3 +700,4 @@ input.tiny{display:inline-block;width:56px;padding:4px 6px;margin:0;font-size:13
   .main-col .cardtbl td:last-child:not([data-l]){text-align:right;padding-top:8px}
   .main-col .cardtbl td:first-child{font-size:16px}
 }
+input.tiny.pn{width:70px;text-align:left}

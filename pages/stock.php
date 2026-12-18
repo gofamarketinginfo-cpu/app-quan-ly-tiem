@@ -64,13 +64,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $cost = (int)preg_replace('/\D/', '', (string)($l['cost'] ?? ''));
             // Nhập theo thùng: số lượng & giá là của 1 thùng, đổi ra đơn vị bán / dùng
             $pack = qty_parse($l['pack'] ?? 0);
+            $packName = mb_substr(trim((string)($l['pn'] ?? '')), 0, 20) ?: 'thùng';
             if (array_key_exists('pack', $l)) {
-                q('UPDATE products SET pack_qty = ? WHERE id = ?', [$pack > 1 ? $pack : 0, $p['id']]);
+                q('UPDATE products SET pack_qty = ?, pack_name = ? WHERE id = ?', [$pack > 1 ? $pack : 0, $pack > 1 ? $packName : null, $p['id']]);
             }
             $lineSum = (int)round($qty * $cost);
             $note = $supplier ?: null;
             if ($pack > 1) {
-                $note = ($supplier ? $supplier . ' · ' : '') . qty_fmt($qty) . ' thùng x ' . qty_fmt($pack);
+                $note = ($supplier ? $supplier . ' · ' : '') . qty_fmt($qty) . ' ' . $packName . ' x ' . qty_fmt($pack);
                 $qty = round($qty * $pack, 3);
                 $cost = (int)round($cost / $pack);
             }
@@ -144,7 +145,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect(url('stock'));
 }
 
-$items = q('SELECT id, name, category, unit, barcode, stock, min_stock, cost, price, is_material, track_stock, pack_qty FROM products
+$items = q('SELECT id, name, category, unit, barcode, stock, min_stock, cost, price, is_material, track_stock, pack_qty, pack_name FROM products
             WHERE shop_id = ? AND active = 1 AND (track_stock = 1 OR is_service = 0) ORDER BY is_material, category, name', [$sid])->fetchAll();
 $tracked = array_values(array_filter($items, fn($p) => $p['track_stock']));
 $low = low_stock_items($sid);
@@ -253,7 +254,7 @@ $defKind = industry($shop)['group'] === 'retail' ? 'sell' : 'mat'; ?>
     <div class="picklist" id="picklist" hidden></div></div>
     <button type="button" class="btn alt scanbtn" id="scan">📷 Quét</button></div>
   <table class="tbl" id="intbl"><tr><th>Mặt hàng</th><th class="r">Số lượng</th><th class="r">Giá nhập / đơn vị</th><th>Hạn dùng</th><th class="r">Thành tiền</th><th></th></tr></table>
-  <p class="muted">Mua theo thùng / lốc? Ghi số vào ô <b>1 thùng =</b> dưới số lượng (VD 24), app tự đổi ra số lon / chai và nhớ cho lần sau.</p>
+  <p class="muted">Mua theo thùng, gói, lốc, bộ...? Dưới số lượng, tự gõ tên (VD <b>thùng</b>) và số trong 1 thùng (VD 24). App tự đổi ra đơn vị bán / dùng và nhớ cho lần sau.</p>
   <p class="muted" id="empty">Chưa có mặt hàng. Gõ tên hoặc quét mã vạch ở trên. Hàng chưa có trong danh mục thì gõ tên rồi chọn <b>+ Tạo mặt hàng mới</b>.</p>
   <div class="sum big"><span>Tổng tiền nhập</span><b id="insum">0 đ</b></div>
   <div class="grid">
@@ -267,7 +268,7 @@ $defKind = industry($shop)['group'] === 'retail' ? 'sell' : 'mat'; ?>
 <script src="assets/scan.js?v=<?= APP_VERSION ?>"></script>
 <script>
 (function () {
-  var P = <?= json_encode(array_map(fn($p) => ['id' => (int)$p['id'], 'n' => $p['name'], 'c' => (string)$p['barcode'], 'u' => (string)$p['unit'], 'cost' => (int)$p['cost'], 'st' => $p['track_stock'] ? qty_fmt($p['stock']) : '', 'pk' => (float)$p['pack_qty'] > 1 ? qty_fmt($p['pack_qty']) : ''], $items), JSON_UNESCAPED_UNICODE) ?>;
+  var P = <?= json_encode(array_map(fn($p) => ['id' => (int)$p['id'], 'n' => $p['name'], 'c' => (string)$p['barcode'], 'u' => (string)$p['unit'], 'cost' => (int)$p['cost'], 'st' => $p['track_stock'] ? qty_fmt($p['stock']) : '', 'pk' => (float)$p['pack_qty'] > 1 ? qty_fmt($p['pack_qty']) : '', 'pn' => (string)$p['pack_name']], $items), JSON_UNESCAPED_UNICODE) ?>;
   var MAT = <?= json_encode(material_word(), JSON_UNESCAPED_UNICODE) ?>, DEFKIND = '<?= $defKind ?>';
   var rows = [], tbl = document.getElementById('intbl'), pick = document.getElementById('pick'), list = document.getElementById('picklist'), hits = [], cur = -1;
   var fmt = function (n) { return Math.round(n).toLocaleString('vi-VN') + ' đ'; };
@@ -292,12 +293,12 @@ $defKind = industry($shop)['group'] === 'retail' ? 'sell' : 'mat'; ?>
           (r.kind === 'sell' ? '<input class="mid" data-i="' + i + '" data-k="price" inputmode="numeric" placeholder="Giá bán" value="' + esc(r.price) + '">' : '') + '</div>';
       }
       // Nhập theo thùng: "1 thùng = 24 lon" -> số lượng và giá nhập tính theo thùng
-      var pk = num(r.pack), unit = r.u || 'cái';
-      var packTxt = '<div class="packline"><small>1 thùng =</small> <input class="tiny" data-i="' + i + '" data-k="pack" inputmode="decimal" placeholder="—" value="' + esc(r.pack) + '"> <small>' + esc(unit) + '</small>' +
+      var pk = num(r.pack), unit = r.u || 'cái', pn = r.pn || 'thùng';
+      var packTxt = '<div class="packline"><small>1</small> <input class="tiny pn" data-i="' + i + '" data-k="pn" placeholder="thùng" value="' + esc(r.pn) + '"> <small>=</small> <input class="tiny" data-i="' + i + '" data-k="pack" inputmode="decimal" placeholder="—" value="' + esc(r.pack) + '"> <small>' + esc(unit) + '</small>' +
         (pk > 1 ? '<div class="packsum">= ' + (Math.round(num(r.qty) * pk * 1000) / 1000).toLocaleString('vi-VN') + ' ' + esc(unit) + '</div>' : '') + '</div>';
       tr.innerHTML = '<td>' + name + '</td>' +
-        '<td class="r"><input class="mini" data-i="' + i + '" data-k="qty" inputmode="decimal" value="' + esc(r.qty) + '">' + (pk > 1 ? ' <small>thùng</small>' : '') + packTxt + '</td>' +
-        '<td class="r"><input class="mid" data-i="' + i + '" data-k="cost" inputmode="numeric" value="' + esc(r.cost) + '">' + (pk > 1 ? '<br><small class="muted">giá 1 thùng</small>' : '') + '</td>' +
+        '<td class="r"><input class="mini" data-i="' + i + '" data-k="qty" inputmode="decimal" value="' + esc(r.qty) + '">' + (pk > 1 ? ' <small>' + esc(pn) + '</small>' : '') + packTxt + '</td>' +
+        '<td class="r"><input class="mid" data-i="' + i + '" data-k="cost" inputmode="numeric" value="' + esc(r.cost) + '">' + (pk > 1 ? '<br><small class="muted">giá 1 ' + esc(pn) + '</small>' : '') + '</td>' +
         '<td><input type="date" data-i="' + i + '" data-k="exp" value="' + esc(r.exp) + '"></td>' +
         '<td class="r">' + fmt(t) + '</td><td><button type="button" class="link" data-del="' + i + '">Xóa</button></td>';
       tbl.appendChild(tr);
@@ -309,8 +310,8 @@ $defKind = industry($shop)['group'] === 'retail' ? 'sell' : 'mat'; ?>
   function addP(p) {
     var ex = rows.filter(function (r) { return p.id ? r.id === p.id : (!r.id && same(r.n, p.n)); })[0];
     if (ex) ex.qty = String(num(ex.qty) + 1);
-    else rows.push(p.id ? {id: p.id, n: p.n, u: p.u, qty: '1', pack: p.pk, cost: p.cost ? String(Math.round(p.cost * (num(p.pk) > 1 ? num(p.pk) : 1))) : '', exp: ''}
-                        : {id: 0, n: p.n, u: '', kind: DEFKIND, price: '', qty: '1', pack: '', cost: '', exp: ''});
+    else rows.push(p.id ? {id: p.id, n: p.n, u: p.u, qty: '1', pack: p.pk, pn: p.pn, cost: p.cost ? String(Math.round(p.cost * (num(p.pk) > 1 ? num(p.pk) : 1))) : '', exp: ''}
+                        : {id: 0, n: p.n, u: '', kind: DEFKIND, price: '', qty: '1', pack: '', pn: '', cost: '', exp: ''});
     render();
     var inp = tbl.querySelector('tr.l:last-child input[data-k="' + (p.id ? 'qty' : 'u') + '"]');
     if (!ex && inp) inp.focus();
