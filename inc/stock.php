@@ -6,7 +6,7 @@
 
 const STOCK_KINDS = ['in' => 'Nhập hàng', 'sale' => 'Bán', 'return' => 'Trả lại (hủy HĐ)', 'adjust' => 'Kiểm kho', 'use' => 'Xuất dùng / hỏng'];
 const CASH_IN_CATS = ['Thu khác', 'Khách trả nợ', 'Góp vốn', 'Bán phế liệu'];
-const CASH_OUT_CATS = ['Nhập hàng', 'Tiền mặt bằng', 'Lương nhân viên', 'Điện, nước, internet', 'Sửa chữa', 'Quảng cáo', 'Ăn uống, lặt vặt', 'Chi khác'];
+const CASH_OUT_CATS = ['Nhập hàng', 'Tiền mặt bằng', 'Lương nhân viên', 'Điện, nước, internet', 'Sửa chữa', 'Mua thiết bị', 'Quảng cáo', 'Ăn uống, lặt vặt', 'Chi khác'];
 
 /** Số lượng gọn: 5, 2.5, 0.25 */
 function qty_fmt($n): string

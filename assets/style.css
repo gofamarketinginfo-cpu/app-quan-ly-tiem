@@ -685,3 +685,18 @@ a.stat{color:var(--ink);text-decoration:none}
 .pkrow-edit summary{cursor:pointer;color:var(--pri);font-weight:600;font-size:13px;list-style:none}
 .pkrow-edit form{margin-top:8px}
 .pk-bill{margin:2px 0 0;color:var(--pri);font-weight:600}
+/* v1.10.0: nhập theo thùng, đã dùng */
+.packline{margin-top:6px;white-space:nowrap;color:var(--mute)}.packline small{font-size:12px}
+input.tiny{display:inline-block;width:56px;padding:4px 6px;margin:0;font-size:13px;text-align:right}
+.packsum{font-weight:700;color:var(--pri);font-size:13px;margin-top:2px}
+.chip.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+@media (max-width:700px){
+  .main-col .cardtbl,.main-col .cardtbl tbody,.main-col .cardtbl tr,.main-col .cardtbl td{display:block;width:auto;white-space:normal}
+  .main-col .cardtbl tr:first-child{display:none}
+  .main-col .cardtbl tr{padding:12px 14px;border-bottom:1px solid var(--line)}
+  .main-col .cardtbl td{border:0;padding:3px 0;text-align:left}
+  .main-col .cardtbl td[data-l]{display:flex;justify-content:space-between;gap:10px}
+  .main-col .cardtbl td[data-l]::before{content:attr(data-l);color:var(--mute);font-size:13px}
+  .main-col .cardtbl td:last-child:not([data-l]){text-align:right;padding-top:8px}
+  .main-col .cardtbl td:first-child{font-size:16px}
+}

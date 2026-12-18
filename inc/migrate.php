@@ -3,7 +3,7 @@
  * Nâng cấp database. Chạy nhiều lần vẫn an toàn, không xóa dữ liệu.
  * schema.sql = cấu trúc bản 0.1.0; các bước dưới đây nâng lên bản mới nhất.
  */
-const SCHEMA_VERSION = 16;
+const SCHEMA_VERSION = 17;
 
 function mig_column_exists(PDO $pdo, string $table, string $col): bool
 {
@@ -446,6 +446,28 @@ function run_migrations(PDO $pdo): array
             $pdo->exec('ALTER TABLE bookings ADD product_ids VARCHAR(500) DEFAULT NULL AFTER product_id');
         }
         $done[] = 'Nâng database lên phiên bản 16 (đặt lịch nhiều dịch vụ).';
+    }
+
+    if ($ver < 17) {
+        // Nhập hàng theo thùng: nhớ "1 thùng = bao nhiêu đơn vị" cho từng mặt hàng
+        if (!mig_column_exists($pdo, 'products', 'pack_qty')) {
+            $pdo->exec('ALTER TABLE products ADD pack_qty DECIMAL(10,3) NOT NULL DEFAULT 0');
+        }
+        // Máy móc, thiết bị mua 1 lần dùng lâu (không phải hàng tồn kho)
+        $pdo->exec("CREATE TABLE IF NOT EXISTS equipment (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            shop_id INT UNSIGNED NOT NULL,
+            name VARCHAR(120) NOT NULL,
+            qty INT UNSIGNED NOT NULL DEFAULT 1,
+            price INT UNSIGNED NOT NULL DEFAULT 0,
+            bought_at DATE DEFAULT NULL,
+            warranty_to DATE DEFAULT NULL,
+            status VARCHAR(10) NOT NULL DEFAULT 'using',
+            note VARCHAR(255) DEFAULT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            KEY idx_shop (shop_id, status)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        $done[] = 'Nâng database lên phiên bản 17 (nhập hàng theo thùng, danh sách thiết bị).';
     }
 
     $pdo->prepare("REPLACE INTO settings (k, v) VALUES ('schema_version', ?)")->execute([(string)SCHEMA_VERSION]);

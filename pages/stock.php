@@ -6,10 +6,10 @@ $shop = current_shop();
 $ind = industry($shop);
 $isOwner = $user['role'] === 'owner';
 $tab = $_GET['tab'] ?? 'list';
-if (!in_array($tab, ['list', 'in', 'check', 'out', 'history'], true)) {
+if (!in_array($tab, ['list', 'used', 'in', 'check', 'out', 'history'], true)) {
     $tab = 'list';
 }
-if ($tab !== 'list' && $tab !== 'history' && !$isOwner) {
+if (!in_array($tab, ['list', 'used', 'history'], true) && !$isOwner) {
     flash('Chỉ chủ tiệm được nhập hàng, kiểm kho.', 'err');
     redirect(url('stock'));
 }
@@ -62,6 +62,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 continue;
             }
             $cost = (int)preg_replace('/\D/', '', (string)($l['cost'] ?? ''));
+            // Nhập theo thùng: số lượng & giá là của 1 thùng, đổi ra đơn vị bán / dùng
+            $pack = qty_parse($l['pack'] ?? 0);
+            if (array_key_exists('pack', $l)) {
+                q('UPDATE products SET pack_qty = ? WHERE id = ?', [$pack > 1 ? $pack : 0, $p['id']]);
+            }
+            $lineSum = (int)round($qty * $cost);
+            $note = $supplier ?: null;
+            if ($pack > 1) {
+                $note = ($supplier ? $supplier . ' · ' : '') . qty_fmt($qty) . ' thùng x ' . qty_fmt($pack);
+                $qty = round($qty * $pack, 3);
+                $cost = (int)round($cost / $pack);
+            }
             $exp = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($l['exp'] ?? '')) ? $l['exp'] : null;
             if (!$p['track_stock']) {
                 q('UPDATE products SET track_stock = 1 WHERE id = ?', [$p['id']]);
@@ -72,8 +84,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $avg = $oldQty + $qty > 0 ? (int)round(($oldQty * (int)$p['cost'] + $qty * $cost) / ($oldQty + $qty)) : $cost;
                 q('UPDATE products SET cost = ? WHERE id = ?', [$avg, $p['id']]);
             }
-            stock_move($sid, (int)$p['id'], 'in', $qty, $cost, $exp, null, $supplier ?: null);
-            $sum += (int)round($qty * $cost);
+            stock_move($sid, (int)$p['id'], 'in', $qty, $cost, $exp, null, $note);
+            $sum += $lineSum;
             $n++;
         }
         db()->commit();
@@ -132,16 +144,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect(url('stock'));
 }
 
-$items = q('SELECT id, name, category, unit, barcode, stock, min_stock, cost, price, is_material, track_stock FROM products
+$items = q('SELECT id, name, category, unit, barcode, stock, min_stock, cost, price, is_material, track_stock, pack_qty FROM products
             WHERE shop_id = ? AND active = 1 AND (track_stock = 1 OR is_service = 0) ORDER BY is_material, category, name', [$sid])->fetchAll();
 $tracked = array_values(array_filter($items, fn($p) => $p['track_stock']));
 $low = low_stock_items($sid);
 $exp = expiring_items($sid);
 $value = array_sum(array_map(fn($p) => max(0, (float)$p['stock']) * (int)$p['cost'], $tracked));
 $pre = (int)($_GET['pid'] ?? 0);
-$tabs = ['list' => 'Tồn kho', 'in' => 'Nhập hàng', 'check' => 'Kiểm kho', 'out' => 'Xuất dùng / hỏng', 'history' => 'Lịch sử'];
+$tabs = ['list' => 'Tồn kho', 'used' => 'Đã dùng', 'in' => 'Nhập hàng', 'check' => 'Kiểm kho', 'out' => 'Xuất dùng / hỏng', 'history' => 'Lịch sử'];
 if (!$isOwner) {
-    $tabs = ['list' => 'Tồn kho', 'history' => 'Lịch sử'];
+    $tabs = ['list' => 'Tồn kho', 'used' => 'Đã dùng', 'history' => 'Lịch sử'];
 }
 layout_start('Kho hàng');
 ?>
@@ -188,6 +200,52 @@ document.getElementById('q').addEventListener('input', function () {
 });
 </script>
 
+<?php elseif ($tab === 'used'):
+    // Đã dùng trong kỳ: bán (kể cả trừ nguyên liệu theo định lượng) + xuất dùng / hỏng, trừ phần trả lại khi hủy hóa đơn
+    $from = (string)($_GET['from'] ?? date('Y-m-d'));
+    $to = (string)($_GET['to'] ?? $from);
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) $from = date('Y-m-d');
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) $to = $from;
+    if ($from > $to) [$from, $to] = [$to, $from];
+    $used = q("SELECT p.id, p.name, p.unit, p.is_material, p.stock,
+                 SUM(CASE WHEN m.kind IN ('sale','return','use') THEN -m.qty ELSE 0 END) used,
+                 SUM(CASE WHEN m.kind IN ('sale','return','use') THEN -m.qty * m.cost ELSE 0 END) used_cost,
+                 SUM(CASE WHEN m.kind = 'in' THEN m.qty ELSE 0 END) inq
+               FROM stock_moves m JOIN products p ON p.id = m.product_id AND p.shop_id = m.shop_id
+               WHERE m.shop_id = ? AND m.created_at >= ? AND m.created_at < ? + INTERVAL 1 DAY
+               GROUP BY p.id, p.name, p.unit, p.is_material, p.stock
+               HAVING used <> 0 OR inq <> 0
+               ORDER BY p.is_material DESC, used DESC, p.name", [$sid, $from, $to])->fetchAll();
+    $days = max(1, (int)round((strtotime(min($to, date('Y-m-d'))) - strtotime($from)) / 86400) + 1);
+    $usedCost = array_sum(array_map(fn($r) => max(0, (float)$r['used_cost']), $used));
+    $groups = [material_word() => array_filter($used, fn($r) => $r['is_material']), 'Hàng bán' => array_filter($used, fn($r) => !$r['is_material'])];
+    $lastM = strtotime('first day of last month');
+    $chips = ['Hôm nay' => [date('Y-m-d'), date('Y-m-d')], 'Hôm qua' => [date('Y-m-d', strtotime('-1 day')), date('Y-m-d', strtotime('-1 day'))],
+        'Tháng này' => [date('Y-m-01'), date('Y-m-d')], 'Tháng trước' => [date('Y-m-01', $lastM), date('Y-m-t', $lastM)]];
+?>
+<form class="filter" method="get"><input type="hidden" name="p" value="stock"><input type="hidden" name="tab" value="used">
+  <?php foreach ($chips as $l => [$f, $t]): ?><a class="chip<?= $f === $from && $t === $to ? ' on' : '' ?>" href="<?= url('stock', ['tab' => 'used', 'from' => $f, 'to' => $t]) ?>"><?= $l ?></a><?php endforeach; ?>
+  <label>Từ<input type="date" name="from" value="<?= h($from) ?>"></label><label>Đến<input type="date" name="to" value="<?= h($to) ?>"></label>
+  <button class="btn small alt">Xem</button>
+</form>
+<p class="muted"><?= $from === $to ? 'Ngày ' . date('d/m/Y', strtotime($from)) : 'Từ ' . date('d/m/Y', strtotime($from)) . ' đến ' . date('d/m/Y', strtotime($to)) ?>.
+  Tính cả nguyên liệu tự trừ khi bán món và phiếu xuất dùng / hỏng.<?php if ($isOwner && $usedCost > 0): ?> Tiền vốn đã dùng: <b><?= money(round($usedCost)) ?></b>.<?php endif; ?></p>
+<?php foreach ($groups as $gname => $list): if (!$list) continue; ?>
+<h2><?= h($gname) ?></h2>
+<table class="tbl cardtbl">
+  <tr><th>Tên</th><th class="r">Đã dùng</th><?php if ($days > 1): ?><th class="r">TB / ngày</th><?php endif; ?><th class="r">Nhập thêm</th><th class="r">Còn lại</th><?php if ($isOwner): ?><th class="r">Tiền vốn</th><?php endif; ?></tr>
+  <?php foreach ($list as $r): $u = h((string)$r['unit']); ?>
+  <tr><td><a href="<?= url('stock', ['tab' => 'history', 'pid' => $r['id']]) ?>"><?= h($r['name']) ?></a></td>
+    <td class="r" data-l="Đã dùng"><span><b><?= qty_fmt(max(0, (float)$r['used'])) ?></b> <?= $u ?></span></td>
+    <?php if ($days > 1): ?><td class="r" data-l="TB / ngày"><?= qty_fmt(round(max(0, (float)$r['used']) / $days, 2)) ?> <?= $u ?></td><?php endif; ?>
+    <td class="r num-in" data-l="Nhập thêm"><?= (float)$r['inq'] ? '+' . qty_fmt($r['inq']) . ' ' . $u : '' ?></td>
+    <td class="r" data-l="Còn lại"><?= qty_fmt($r['stock']) ?> <?= $u ?></td>
+    <?php if ($isOwner): ?><td class="r" data-l="Tiền vốn"><?= money(round(max(0, (float)$r['used_cost']))) ?></td><?php endif; ?></tr>
+  <?php endforeach; ?>
+</table>
+<?php endforeach; ?>
+<?php if (!$used): ?><p class="muted">Chưa dùng mặt hàng nào trong khoảng này.</p><?php endif; ?>
+
 <?php elseif ($tab === 'in'):
 $defKind = industry($shop)['group'] === 'retail' ? 'sell' : 'mat'; ?>
 <form method="post" class="card" id="inform"><?= csrf_field() ?><input type="hidden" name="action" value="in"><input type="hidden" name="lines" id="lines">
@@ -195,6 +253,7 @@ $defKind = industry($shop)['group'] === 'retail' ? 'sell' : 'mat'; ?>
     <div class="picklist" id="picklist" hidden></div></div>
     <button type="button" class="btn alt scanbtn" id="scan">📷 Quét</button></div>
   <table class="tbl" id="intbl"><tr><th>Mặt hàng</th><th class="r">Số lượng</th><th class="r">Giá nhập / đơn vị</th><th>Hạn dùng</th><th class="r">Thành tiền</th><th></th></tr></table>
+  <p class="muted">Mua theo thùng / lốc? Ghi số vào ô <b>1 thùng =</b> dưới số lượng (VD 24), app tự đổi ra số lon / chai và nhớ cho lần sau.</p>
   <p class="muted" id="empty">Chưa có mặt hàng. Gõ tên hoặc quét mã vạch ở trên. Hàng chưa có trong danh mục thì gõ tên rồi chọn <b>+ Tạo mặt hàng mới</b>.</p>
   <div class="sum big"><span>Tổng tiền nhập</span><b id="insum">0 đ</b></div>
   <div class="grid">
@@ -208,7 +267,7 @@ $defKind = industry($shop)['group'] === 'retail' ? 'sell' : 'mat'; ?>
 <script src="assets/scan.js?v=<?= APP_VERSION ?>"></script>
 <script>
 (function () {
-  var P = <?= json_encode(array_map(fn($p) => ['id' => (int)$p['id'], 'n' => $p['name'], 'c' => (string)$p['barcode'], 'u' => (string)$p['unit'], 'cost' => (int)$p['cost'], 'st' => $p['track_stock'] ? qty_fmt($p['stock']) : ''], $items), JSON_UNESCAPED_UNICODE) ?>;
+  var P = <?= json_encode(array_map(fn($p) => ['id' => (int)$p['id'], 'n' => $p['name'], 'c' => (string)$p['barcode'], 'u' => (string)$p['unit'], 'cost' => (int)$p['cost'], 'st' => $p['track_stock'] ? qty_fmt($p['stock']) : '', 'pk' => (float)$p['pack_qty'] > 1 ? qty_fmt($p['pack_qty']) : ''], $items), JSON_UNESCAPED_UNICODE) ?>;
   var MAT = <?= json_encode(material_word(), JSON_UNESCAPED_UNICODE) ?>, DEFKIND = '<?= $defKind ?>';
   var rows = [], tbl = document.getElementById('intbl'), pick = document.getElementById('pick'), list = document.getElementById('picklist'), hits = [], cur = -1;
   var fmt = function (n) { return Math.round(n).toLocaleString('vi-VN') + ' đ'; };
@@ -232,9 +291,13 @@ $defKind = industry($shop)['group'] === 'retail' ? 'sell' : 'mat'; ?>
           '<option value="sell"' + (r.kind === 'sell' ? ' selected' : '') + '>Hàng bán cho khách</option></select>' +
           (r.kind === 'sell' ? '<input class="mid" data-i="' + i + '" data-k="price" inputmode="numeric" placeholder="Giá bán" value="' + esc(r.price) + '">' : '') + '</div>';
       }
+      // Nhập theo thùng: "1 thùng = 24 lon" -> số lượng và giá nhập tính theo thùng
+      var pk = num(r.pack), unit = r.u || 'cái';
+      var packTxt = '<div class="packline"><small>1 thùng =</small> <input class="tiny" data-i="' + i + '" data-k="pack" inputmode="decimal" placeholder="—" value="' + esc(r.pack) + '"> <small>' + esc(unit) + '</small>' +
+        (pk > 1 ? '<div class="packsum">= ' + (Math.round(num(r.qty) * pk * 1000) / 1000).toLocaleString('vi-VN') + ' ' + esc(unit) + '</div>' : '') + '</div>';
       tr.innerHTML = '<td>' + name + '</td>' +
-        '<td class="r"><input class="mini" data-i="' + i + '" data-k="qty" inputmode="decimal" value="' + esc(r.qty) + '"></td>' +
-        '<td class="r"><input class="mid" data-i="' + i + '" data-k="cost" inputmode="numeric" value="' + esc(r.cost) + '"></td>' +
+        '<td class="r"><input class="mini" data-i="' + i + '" data-k="qty" inputmode="decimal" value="' + esc(r.qty) + '">' + (pk > 1 ? ' <small>thùng</small>' : '') + packTxt + '</td>' +
+        '<td class="r"><input class="mid" data-i="' + i + '" data-k="cost" inputmode="numeric" value="' + esc(r.cost) + '">' + (pk > 1 ? '<br><small class="muted">giá 1 thùng</small>' : '') + '</td>' +
         '<td><input type="date" data-i="' + i + '" data-k="exp" value="' + esc(r.exp) + '"></td>' +
         '<td class="r">' + fmt(t) + '</td><td><button type="button" class="link" data-del="' + i + '">Xóa</button></td>';
       tbl.appendChild(tr);
@@ -246,8 +309,8 @@ $defKind = industry($shop)['group'] === 'retail' ? 'sell' : 'mat'; ?>
   function addP(p) {
     var ex = rows.filter(function (r) { return p.id ? r.id === p.id : (!r.id && same(r.n, p.n)); })[0];
     if (ex) ex.qty = String(num(ex.qty) + 1);
-    else rows.push(p.id ? {id: p.id, n: p.n, u: p.u, qty: '1', cost: p.cost ? String(p.cost) : '', exp: ''}
-                        : {id: 0, n: p.n, u: '', kind: DEFKIND, price: '', qty: '1', cost: '', exp: ''});
+    else rows.push(p.id ? {id: p.id, n: p.n, u: p.u, qty: '1', pack: p.pk, cost: p.cost ? String(Math.round(p.cost * (num(p.pk) > 1 ? num(p.pk) : 1))) : '', exp: ''}
+                        : {id: 0, n: p.n, u: '', kind: DEFKIND, price: '', qty: '1', pack: '', cost: '', exp: ''});
     render();
     var inp = tbl.querySelector('tr.l:last-child input[data-k="' + (p.id ? 'qty' : 'u') + '"]');
     if (!ex && inp) inp.focus();
@@ -297,7 +360,16 @@ $defKind = industry($shop)['group'] === 'retail' ? 'sell' : 'mat'; ?>
   });
   list.addEventListener('mousedown', function (e) { e.preventDefault(); });
   list.addEventListener('click', function (e) { var o = e.target.closest('.opt'); if (o) choose(hits[+o.dataset.h]); });
-  tbl.addEventListener('change', function (e) { var t = e.target; if (t.dataset.k) { rows[t.dataset.i][t.dataset.k] = t.value; render(); } });
+  tbl.addEventListener('change', function (e) {
+    var t = e.target, r = rows[t.dataset.i];
+    if (!t.dataset.k) return;
+    if (t.dataset.k === 'pack') {
+      // Đổi quy cách thùng: giá nhập đang ghi đổi theo (giữ nguyên giá 1 đơn vị)
+      var o = Math.max(num(r.pack), 1), n = Math.max(num(t.value), 1), c = parseInt(String(r.cost).replace(/\D/g, ''), 10);
+      if (c && o !== n) r.cost = String(Math.round(c / o * n));
+    }
+    r[t.dataset.k] = t.value; render();
+  });
   tbl.addEventListener('click', function (e) { if (e.target.dataset.del !== undefined) { rows.splice(+e.target.dataset.del, 1); render(); } });
   document.getElementById('scan').onclick = function () {
     qlqScan(function (c) {
