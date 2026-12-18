@@ -73,10 +73,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 ?><!DOCTYPE html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
-<title>Nâng cấp hệ thống</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="assets/icon-180.png"><title>Nâng cấp GOFAViet</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/style.css"></head>
 <body><main class="wrap narrow">
-<h1>Nâng cấp hệ thống</h1>
+<h1><img src="assets/logo.svg" alt="" width="36" height="36" style="vertical-align:middle"> Nâng cấp GOFAViet</h1>
 <p class="muted">Phiên bản database hiện tại: <b><?= $ver ?></b> · Mới nhất: <b><?= SCHEMA_VERSION ?></b></p>
 <?php if ($error): ?><div class="flash err"><?= e($error) ?></div><?php endif; ?>
 <?php if ($ok): ?>

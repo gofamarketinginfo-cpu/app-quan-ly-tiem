@@ -3,7 +3,7 @@
  * Nâng cấp database. Chạy nhiều lần vẫn an toàn, không xóa dữ liệu.
  * schema.sql = cấu trúc bản 0.1.0; các bước dưới đây nâng lên bản mới nhất.
  */
-const SCHEMA_VERSION = 18;
+const SCHEMA_VERSION = 19;
 
 function mig_column_exists(PDO $pdo, string $table, string $col): bool
 {
@@ -485,6 +485,12 @@ function run_migrations(PDO $pdo): array
             $pdo->exec('ALTER TABLE visit_records ADD user_id INT UNSIGNED DEFAULT NULL');
         }
         $done[] = 'Nâng database lên phiên bản 18 (quyền xem hồ sơ khách, đăng xuất máy khác khi đổi mật khẩu).';
+    }
+
+    if ($ver < 19) {
+        // v1.12.0: đổi tên phần mềm thành GOFAViet (chỉ đổi tên thương hiệu, không đụng dữ liệu tiệm)
+        $pdo->exec("REPLACE INTO settings (k, v) VALUES ('brand_name', 'GOFAViet')");
+        $done[] = 'Nâng database lên phiên bản 19 (đổi tên phần mềm thành GOFAViet).';
     }
 
     $pdo->prepare("REPLACE INTO settings (k, v) VALUES ('schema_version', ?)")->execute([(string)SCHEMA_VERSION]);

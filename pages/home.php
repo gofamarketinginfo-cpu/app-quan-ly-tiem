@@ -14,7 +14,7 @@ $tagline = setting('tagline', 'Phần mềm quản lý bán hàng miễn phí ch
 <body class="home">
 <header class="hero">
   <nav class="hnav">
-    <span class="logo"><span class="logo-mark">Q</span><?= h(brand()) ?></span>
+    <span class="logo"><?= brand_html() ?></span>
     <span><a class="login-link" href="<?= url('login') ?>">Đăng nhập</a><a class="btn small" href="<?= url('register') ?>">Đăng ký miễn phí</a></span>
   </nav>
   <div class="hero-grid">

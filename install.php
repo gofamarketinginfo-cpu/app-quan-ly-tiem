@@ -50,10 +50,10 @@ if (!$locked && $_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 ?><!DOCTYPE html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cài đặt</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="assets/icon-180.png"><title>Cài đặt GOFAViet</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/style.css"></head>
 <body><main class="wrap narrow">
-<h1>Cài đặt hệ thống</h1>
+<h1><img src="assets/logo.svg" alt="" width="36" height="36" style="vertical-align:middle"> Cài đặt GOFAViet</h1>
 <?php if ($locked && !$done): ?>
   <div class="flash ok">Hệ thống đã được cài đặt. Nếu bạn đang nâng cấp từ bản cũ, hãy mở <a href="upgrade.php">upgrade.php</a>.</div>
 <?php elseif ($done): ?>

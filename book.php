@@ -104,7 +104,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 ?><!DOCTYPE html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Đặt lịch · <?= h($shop['name']) ?></title>
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="assets/icon-180.png"><title>Đặt lịch · <?= h($shop['name']) ?></title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/style.css?v=<?= APP_VERSION ?>"></head>
 <body class="book-page">
@@ -208,4 +208,5 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   })();
   </script>
 <?php endif; ?>
+<p class="poweredby"><a href="index.php" target="_blank"><img src="assets/logo.svg" alt="" width="16" height="16">Phần mềm <?= h(brand()) ?></a></p>
 </main><?= form_keep_script() ?></body></html>
