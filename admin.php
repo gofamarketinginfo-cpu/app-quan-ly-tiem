@@ -2,6 +2,7 @@
 /** Trang quản trị hệ thống: quản lý các tiệm đăng ký sử dụng. */
 require __DIR__ . '/inc/bootstrap.php';
 require __DIR__ . '/inc/layout.php';
+require __DIR__ . '/inc/backup.php';
 check_schema();
 csrf_check();
 
@@ -157,6 +158,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash('Mật khẩu quản trị không đúng. Chưa xóa gì.', 'err');
             redirect(aurl('shop', ['id' => $id]));
         }
+        // Sao lưu ngay trước khi xóa, để còn đường lấy lại nếu xóa nhầm
+        if (backup_ready() === null) {
+            run_backup('trước khi xóa tiệm ' . $shop['name']);
+        }
         delete_shop_data($id);
         flash('Đã xóa vĩnh viễn tiệm "' . $shop['name'] . '" cùng toàn bộ dữ liệu và ảnh.');
         redirect(aurl('shops'));
@@ -251,6 +256,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('Đã lưu cài đặt hệ thống.');
         redirect(aurl('settings'));
     }
+    if ($act === 'backup_settings') {
+        $email = trim(post('backup_email'));
+        $pass = (string)($_POST['backup_zip_pass'] ?? '');
+        if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            flash('Email nhận sao lưu không đúng.', 'err', 'backup_email');
+            redirect(aurl('settings') . '#backup');
+        }
+        if ($pass !== '' && strlen($pass) < 8) {
+            flash('Mật khẩu file sao lưu cần ít nhất 8 ký tự.', 'err', 'backup_zip_pass');
+            redirect(aurl('settings') . '#backup');
+        }
+        set_setting('backup_email', mb_substr($email, 0, 200));
+        if ($pass !== '') {
+            set_setting('backup_zip_pass', $pass);
+        }
+        // Tên miền gửi email: lấy theo trang đang mở (bỏ "app." / "www.")
+        $host = strtolower(preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? '')));
+        $host = preg_replace('/^(app|www)\./', '', $host);
+        if (preg_match('/^[a-z0-9.-]+\.[a-z]{2,}$/', $host)) {
+            set_setting('backup_mail_domain', $host);
+        }
+        flash('Đã lưu cài đặt sao lưu.');
+        redirect(aurl('settings') . '#backup');
+    }
+    if ($act === 'backup_now') {
+        $r = run_backup('admin');
+        flash($r['msg'], $r['ok'] ? 'ok' : 'err');
+        redirect(aurl('settings') . '#backup');
+    }
     if ($act === 'my_password') {
         $pass = (string)($_POST['password'] ?? '');
         if (strlen($pass) < 8) {
@@ -281,6 +315,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect(aurl('home'));
 }
 
+// ---------- Tải bản sao lưu ----------
+if ($a === 'backup_dl') {
+    $name = basename((string)($_GET['f'] ?? ''));
+    $file = backup_dir() . '/' . $name;
+    if (!preg_match('/^gofaviet-db-[0-9-]+\.zip$/', $name) || !is_file($file)) {
+        flash('Không tìm thấy file sao lưu.', 'err');
+        redirect(aurl('settings') . '#backup');
+    }
+    header('Content-Type: application/zip');
+    header('Content-Disposition: attachment; filename="' . $name . '"');
+    header('Content-Length: ' . filesize($file));
+    header('Cache-Control: no-store');
+    readfile($file);
+    exit;
+}
+
+/** Cảnh báo khi sao lưu tự động chưa cài hoặc đã ngừng chạy. */
+function backup_warning(): string
+{
+    $last = (int)setting('backup_last_ok', '0');
+    if (backup_ready() !== null) {
+        return 'Sao lưu tự động chưa cài đặt.';
+    }
+    if ($last === 0) {
+        return 'Sao lưu tự động chưa chạy lần nào. Kiểm tra Cron Job trong hPanel.';
+    }
+    if ($last < time() - 2 * 86400) {
+        return 'Sao lưu tự động đã ngừng ' . floor((time() - $last) / 86400) . ' ngày. Kiểm tra Cron Job trong hPanel.';
+    }
+    return '';
+}
+
 // ---------- Trang ----------
 if ($a === 'home') {
     $total = (int)q('SELECT COUNT(*) FROM shops')->fetchColumn();
@@ -294,6 +360,7 @@ if ($a === 'home') {
         JOIN shops s ON s.id = r.shop_id JOIN users u ON u.id = r.user_id WHERE r.status = 'pending' ORDER BY r.id DESC LIMIT 50")->fetchAll();
     admin_start('Tổng quan'); ?>
     <h1>Tổng quan hệ thống</h1>
+    <?php if ($bw = backup_warning()): ?><div class="flash err">⚠️ <?= h($bw) ?> <a href="<?= h(aurl('settings')) ?>#backup">Xem cài đặt sao lưu</a></div><?php endif; ?>
     <?php if ($resets): ?>
     <div class="card reset-box">
       <h3 style="margin-top:0">🔑 Chủ tiệm cần lấy lại mật khẩu (<?= count($resets) ?>)</h3>
@@ -483,6 +550,42 @@ if ($a === 'settings') {
       <label>Giá gói Pro (đ/tháng)<input name="price_pro" value="<?= h(setting('price_pro')) ?>" placeholder="199.000"></label>
       <div class="wide"><button class="btn">Lưu</button></div>
     </form>
+    <?php
+    $bFiles = backup_files();
+    $bErr = backup_ready();
+    $bLast = (int)setting('backup_last_ok', '0');
+    $bErrAt = (int)setting('backup_last_err_at', '0');
+    $cronCmd = '/usr/bin/php ' . APP_ROOT . '/cron/backup.php';
+    ?>
+    <div class="card" id="backup">
+      <h3 style="margin-top:0">Sao lưu tự động</h3>
+      <p class="muted small">Mỗi đêm khoảng 3 giờ, hệ thống tự xuất toàn bộ database, nén zip có mật khẩu, giữ <?= BACKUP_KEEP_DAYS ?> bản gần nhất trên hosting và gửi 1 bản về email. Mở file bằng <b>7-Zip</b> với mật khẩu bên dưới. Ảnh các tiệm không gửi qua email (quá nặng), vẫn có trong bản sao lưu hằng tuần của Hostinger.</p>
+      <table class="tbl">
+        <tr><td>Tình trạng</td><td><?php if ($bErr): ?><span class="tag cancelled">Chưa sẵn sàng</span> <?= h($bErr) ?><?php elseif ($bLast && $bLast > time() - 2 * 86400): ?><span class="tag paid">Đang chạy</span><?php elseif ($bLast): ?><span class="tag cancelled">Đã ngừng</span> kiểm tra Cron Job<?php else: ?><span class="tag pending">Chờ lần chạy đầu</span> cài Cron Job theo hướng dẫn bên dưới<?php endif; ?></td></tr>
+        <tr><td>Lần gần nhất</td><td><?= $bLast ? date('H:i d/m/Y', $bLast) . '<br><small class="muted">' . h(setting('backup_last_msg')) . '</small>' : 'Chưa có' ?></td></tr>
+        <?php if ($bErrAt > $bLast): ?><tr><td>Lỗi gần nhất</td><td><span class="tag cancelled">Lỗi</span> <?= h(setting('backup_last_err')) ?></td></tr><?php endif; ?>
+        <tr><td>Nơi lưu trên hosting</td><td><small class="muted"><?= h(backup_dir()) ?></small></td></tr>
+      </table>
+      <form method="post" class="grid" style="margin-top:12px"><?= csrf_field() ?><input type="hidden" name="action" value="backup_settings">
+        <label>Email nhận bản sao lưu<input name="backup_email" type="email" value="<?= h(setting('backup_email')) ?>" placeholder="ban@gmail.com"></label>
+        <label>Mật khẩu file zip <?= setting('backup_zip_pass') !== '' ? '<small class="muted">(đã đặt, để trống nếu giữ nguyên)</small>' : '' ?><input name="backup_zip_pass" type="password" minlength="8" autocomplete="new-password" placeholder="Ít nhất 8 ký tự"></label>
+        <p class="wide small muted" style="margin:0">Ghi mật khẩu này ra giấy hoặc trình quản lý mật khẩu. Quên mật khẩu thì không mở được các file đã gửi.</p>
+        <div class="wide"><button class="btn">Lưu cài đặt sao lưu</button></div>
+      </form>
+      <form method="post" style="margin-top:8px"><?= csrf_field() ?><input type="hidden" name="action" value="backup_now"><button class="btn ghost" <?= $bErr ? 'disabled' : '' ?>>Sao lưu ngay và gửi email</button></form>
+      <details style="margin-top:12px"><summary><b>Cách cài Cron Job trong hPanel (làm 1 lần)</b></summary>
+        <ol class="small">
+          <li>hPanel &gt; <b>Websites</b> &gt; <b>Manage site</b> &gt; thanh bên trái tìm <b>Cron Jobs</b>.</li>
+          <li>Chọn loại <b>Custom</b>. Ô lệnh dán đúng dòng này:<br><code style="user-select:all;word-break:break-all"><?= h($cronCmd) ?></code></li>
+          <li>Chọn chạy <b>mỗi giờ</b> (phút 0, các ô còn lại để *), bấm <b>Save</b>.</li>
+          <li>Hệ thống tự sao lưu 1 lần/ngày lúc khoảng 3 giờ sáng. Sáng hôm sau quay lại trang này, phần Tình trạng phải là "Đang chạy".</li>
+        </ol>
+      </details>
+      <?php if ($bFiles): ?>
+      <h4>Các bản đang lưu trên hosting</h4>
+      <table class="tbl"><?php foreach ($bFiles as $f): ?><tr><td><?= date('H:i d/m/Y', $f['mtime']) ?></td><td><?= number_format($f['size'] / 1024, 0, ',', '.') ?> KB</td><td><a href="<?= h(aurl('backup_dl', ['f' => $f['name']])) ?>">Tải về</a></td></tr><?php endforeach; ?></table>
+      <?php endif; ?>
+    </div>
     <div class="grid2">
       <form method="post" class="card"><?= csrf_field() ?><input type="hidden" name="action" value="my_password">
         <h3>Đổi mật khẩu của bạn</h3><label>Mật khẩu mới<input name="password" type="password" minlength="8" required></label><button class="btn">Đổi mật khẩu</button></form>
