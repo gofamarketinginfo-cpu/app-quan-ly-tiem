@@ -39,6 +39,16 @@ b,strong{font-weight:700}
 .side .menu a.on{background:var(--pri-50);color:var(--pri);font-weight:700}
 .side .menu a.on .ico{color:var(--pri)}
 .side .menu a .badge{margin-left:auto}
+.mgrp summary{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;color:var(--ink-2);font-weight:600;font-size:14.5px;cursor:pointer;list-style:none;user-select:none;transition:background .15s}
+.mgrp summary::-webkit-details-marker{display:none}
+.mgrp summary .ico{color:#94a3b8}
+.mgrp summary:hover{background:var(--line-2);color:var(--ink)}
+.mgrp.has-on>summary{color:var(--pri)}.mgrp.has-on>summary .ico{color:var(--pri)}
+.mgrp-car{margin-left:auto;width:8px;height:8px;border:solid #94a3b8;border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .2s;margin-top:-4px}
+.mgrp[open] .mgrp-car{transform:rotate(-135deg);margin-top:4px}
+.mgrp-items{display:flex;flex-direction:column;gap:2px;margin:2px 0 6px 21px;padding-left:10px;border-left:2px solid var(--line-2)}
+.side .menu .mgrp-items a{padding:8px 10px;font-size:14px}
+.side .menu .mgrp-items a .ico{width:18px;height:18px}
 .side-user{display:flex;align-items:center;gap:10px;padding:14px 16px;border-top:1px solid var(--line-2)}
 .side-name{flex:1;font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .side-out{color:var(--mute);display:flex;padding:6px;border-radius:8px}.side-out:hover{background:var(--err-50);color:var(--err)}
