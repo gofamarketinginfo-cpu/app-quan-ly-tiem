@@ -1,11 +1,12 @@
 <?php
-/** Xuất dữ liệu của tiệm ra file Excel: hóa đơn, chi tiết món, khách hàng, danh mục, lịch hẹn, nhật ký. */
+/** Xuất dữ liệu của tiệm ra file Excel: doanh thu, hóa đơn, chi tiết món, khách hàng, danh mục, lịch hẹn, nhật ký. */
 require_owner();
 require APP_ROOT . '/inc/xlsx.php';
 $sid = sid();
 $shop = current_shop();
 $ind = industry($shop);
 $sets = [
+    'revenue' => ['Doanh thu', 'Doanh thu từng ngày (tiền mặt, chuyển khoản, giá vốn, lãi gộp) và doanh thu theo từng ' . mb_strtolower($ind['item'])],
     'orders' => ['Hóa đơn', 'Mỗi hóa đơn 1 dòng: ngày, khách, tổng tiền, giảm giá, cách trả'],
     'items' => ['Chi tiết ' . mb_strtolower($ind['item']), 'Từng ' . mb_strtolower($ind['item']) . ' đã bán trong mỗi hóa đơn'],
     'customers' => [$ind['customer_word'], 'Danh sách ' . mb_strtolower($ind['customer_word']) . ', số lần mua, tổng chi'],
@@ -37,7 +38,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $status = ['paid' => 'Đã thu', 'unpaid' => 'Chưa thu', 'cancelled' => 'Đã hủy', 'debt' => 'Ghi nợ'];
     $sheets = [];
     foreach ($pick as $k) {
-        if ($k === 'orders') {
+        if ($k === 'revenue') {
+            // Giống trang Doanh thu: hóa đơn đã thu đủ tiền, tính theo ngày thu tiền
+            $days = q("SELECT d, SUM(n) n, SUM(s) s, SUM(cash) cash, SUM(transfer) transfer, SUM(disc) disc, SUM(cogs) cogs FROM (
+                SELECT DATE(paid_at) d, COUNT(*) n, SUM(total) s, SUM(CASE WHEN payment_method='cash' THEN total ELSE 0 END) cash,
+                       SUM(CASE WHEN payment_method='transfer' THEN total ELSE 0 END) transfer, SUM(discount) disc, 0 cogs
+                FROM orders WHERE shop_id = ? AND status = 'paid' AND paid_at >= ? AND paid_at < ? + INTERVAL 1 DAY GROUP BY DATE(paid_at)
+                UNION ALL
+                SELECT DATE(o.paid_at) d, 0, 0, 0, 0, 0, SUM(i.cost * i.qty) FROM order_items i JOIN orders o ON o.id = i.order_id
+                WHERE o.shop_id = ? AND o.status = 'paid' AND o.paid_at >= ? AND o.paid_at < ? + INTERVAL 1 DAY GROUP BY DATE(o.paid_at)
+                ) x GROUP BY d ORDER BY d", [$sid, $from, $to, $sid, $from, $to])->fetchAll();
+            $rows = array_map(fn($r) => [date('d/m/Y', strtotime($r['d'])), (int)$r['n'], (int)$r['cash'], (int)$r['transfer'], (int)$r['disc'],
+                (int)$r['s'], (int)$r['cogs'], (int)$r['s'] - (int)$r['cogs']], $days);
+            if ($rows) {
+                $sum = fn($i) => array_sum(array_column($rows, $i));
+                $rows[] = ['TỔNG CỘNG', $sum(1), $sum(2), $sum(3), $sum(4), $sum(5), $sum(6), $sum(7)];
+            }
+            $sheets['Doanh thu theo ngày'] = [
+                'head' => ['Ngày', 'Số hóa đơn', 'Tiền mặt', 'Chuyển khoản', 'Đã giảm giá', 'Doanh thu', 'Giá vốn', 'Lãi gộp'],
+                'widths' => [12, 11, 14, 14, 12, 15, 14, 15],
+                'rows' => $rows,
+            ];
+            $items = q("SELECT i.name, SUM(i.qty) qty, SUM(i.amount) amount, SUM(i.cost * i.qty) cogs FROM order_items i JOIN orders o ON o.id = i.order_id
+                WHERE o.shop_id = ? AND o.status = 'paid' AND o.paid_at >= ? AND o.paid_at < ? + INTERVAL 1 DAY
+                GROUP BY i.name ORDER BY amount DESC", [$sid, $from, $to])->fetchAll();
+            $nm = 'Doanh thu từng ' . mb_strtolower($ind['item']);
+            $sheets[mb_strlen($nm) > 31 ? 'Doanh thu từng mục' : $nm] = [
+                'head' => ['Tên', 'Số lượng', 'Doanh thu', 'Giá vốn', 'Lãi gộp'],
+                'widths' => [32, 10, 15, 14, 15],
+                'rows' => array_map(fn($r) => [$r['name'], (float)$r['qty'], (int)$r['amount'], (int)$r['cogs'], (int)$r['amount'] - (int)$r['cogs']], $items),
+            ];
+        } elseif ($k === 'orders') {
             $rows = q("SELECT o.*, c.name cname, c.phone cphone, u.name uname FROM orders o
                 LEFT JOIN customers c ON c.id = o.customer_id LEFT JOIN users u ON u.id = o.user_id
                 WHERE o.shop_id = ? AND ((o.created_at >= ? AND o.created_at < ? + INTERVAL 1 DAY) OR (o.paid_at >= ? AND o.paid_at < ? + INTERVAL 1 DAY))

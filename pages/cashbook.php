@@ -7,11 +7,7 @@ if (!can_see_money()) {
 }
 $sid = sid();
 $isOwner = $user['role'] === 'owner';
-$from = (string)($_GET['from'] ?? date('Y-m-01'));
-$to = (string)($_GET['to'] ?? date('Y-m-d'));
-if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) $from = date('Y-m-01');
-if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) $to = date('Y-m-d');
-if ($from > $to) [$from, $to] = [$to, $from];
+[$from, $to] = date_range_from_get();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $a = post('action');
@@ -73,9 +69,7 @@ layout_start('Sổ thu chi');
 <form class="filter" method="get"><input type="hidden" name="p" value="cashbook">
   <label>Từ<input type="date" name="from" value="<?= h($from) ?>"></label><label>Đến<input type="date" name="to" value="<?= h($to) ?>"></label>
   <button class="btn small alt">Xem</button>
-  <a class="chip" href="<?= url('cashbook', ['from' => date('Y-m-d'), 'to' => date('Y-m-d')]) ?>">Hôm nay</a>
-  <a class="chip" href="<?= url('cashbook', ['from' => date('Y-m-01'), 'to' => date('Y-m-d')]) ?>">Tháng này</a>
-  <a class="chip" href="<?= url('cashbook', ['from' => date('Y-m-01', strtotime('first day of last month')), 'to' => date('Y-m-t', strtotime('first day of last month'))]) ?>">Tháng trước</a>
+  <?= date_range_chips('cashbook') ?>
 </form>
 <div class="stats">
   <div class="stat"><span>Tiền bán hàng</span><b><?= money($saleSum) ?></b></div>
@@ -83,6 +77,7 @@ layout_start('Sổ thu chi');
   <div class="stat"><span>Tổng chi</span><b class="num-out"><?= money($out) ?></b></div>
   <div class="stat"><span>Còn lại (thu − chi)</span><b><?= money($saleSum + $in - $out) ?></b></div>
 </div>
+<p class="muted">Đang xem <b><?= date('d/m/Y', strtotime($from)) ?> – <?= date('d/m/Y', strtotime($to)) ?></b> · chọn tối đa <?= RANGE_MAX_MONTHS ?> tháng mỗi lần.</p>
 <p class="muted">Trong kỳ: tiền mặt <?= money($cashLeft) ?> · chuyển khoản <?= money($bankLeft) ?> (đã trừ các khoản chi).</p>
 
 <details class="card" open><summary>+ Ghi khoản thu / chi</summary>
