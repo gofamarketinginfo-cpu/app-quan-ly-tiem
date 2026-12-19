@@ -71,14 +71,25 @@ function order_set_debt(int $oid): void
     log_activity('debt', 'Ghi nợ ' . $o['code'] . ': ' . money(order_remaining($o)), $oid);
 }
 
+/**
+ * Phần tiền mặt của hóa đơn đã thu (dùng trong SQL trên bảng orders, cho trang Doanh thu và file Excel).
+ * Hóa đơn thu nhiều lần (cọc / trả dần / trả nợ) lấy đúng phần trả bằng tiền mặt trong order_payments,
+ * không tính cả hóa đơn theo cách trả của lần thu cuối. Phần chuyển khoản = total − phần tiền mặt.
+ */
+const PAID_CASH_SQL = "(CASE WHEN orders.split_pay = 1 THEN LEAST(orders.total, (SELECT COALESCE(SUM(op.amount), 0) FROM order_payments op WHERE op.order_id = orders.id AND op.method = 'cash'))
+    WHEN orders.payment_method = 'cash' THEN orders.total ELSE 0 END)";
+
 /** Tiền thực thu trong khoảng thời gian, theo hình thức. */
 function money_in(int $sid, string $from, string $to): array
 {
-    $a = q("SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN payment_method='cash' THEN total END),0) cash, COALESCE(SUM(CASE WHEN payment_method='transfer' THEN total END),0) transfer
+    $a = q("SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN payment_method='cash' THEN total END),0) cash, COALESCE(SUM(CASE WHEN payment_method='transfer' THEN total END),0) transfer,
+                   COUNT(CASE WHEN payment_method='cash' THEN 1 END) cash_n
             FROM orders WHERE shop_id = ? AND status = 'paid' AND split_pay = 0 AND paid_at >= ? AND paid_at <= ?", [$sid, $from, $to])->fetch();
-    $b = q("SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN method='cash' THEN amount END),0) cash, COALESCE(SUM(CASE WHEN method='transfer' THEN amount END),0) transfer
+    $b = q("SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN method='cash' THEN amount END),0) cash, COALESCE(SUM(CASE WHEN method='transfer' THEN amount END),0) transfer,
+                   COUNT(CASE WHEN method='cash' THEN 1 END) cash_n
             FROM order_payments WHERE shop_id = ? AND created_at >= ? AND created_at <= ?", [$sid, $from, $to])->fetch();
-    return ['orders' => (int)$a['n'], 'payments' => (int)$b['n'], 'cash' => (int)$a['cash'] + (int)$b['cash'], 'transfer' => (int)$a['transfer'] + (int)$b['transfer']];
+    return ['orders' => (int)$a['n'], 'payments' => (int)$b['n'], 'cash' => (int)$a['cash'] + (int)$b['cash'], 'transfer' => (int)$a['transfer'] + (int)$b['transfer'],
+        'cash_n' => (int)$a['cash_n'] + (int)$b['cash_n']];
 }
 
 /** Khách đang nợ: [customer_id => tổng nợ]. */
