@@ -5,7 +5,7 @@ date_default_timezone_set('Asia/Ho_Chi_Minh');
 mb_internal_encoding('UTF-8');
 
 define('APP_ROOT', dirname(__DIR__));
-define('APP_VERSION', '1.16.0');
+define('APP_VERSION', '1.16.1');
 // Ảnh tải lên: dung lượng tối đa và cạnh dài nhất sau khi thu nhỏ
 const IMG_MAX_BYTES = 3 * 1024 * 1024;
 const IMG_MAX_SIDE = 800;
@@ -442,24 +442,28 @@ function limit_of(string $key, ?array $shop = null): int
 const RANGE_MAX_MONTHS = 3;
 
 /**
- * Đọc "từ ngày – đến ngày" trên trang Doanh thu / Sổ thu chi.
+ * Đọc "từ ngày – đến ngày" (Doanh thu, Sổ thu chi, Xuất Excel).
  * Chọn quá 3 tháng: giữ "đến ngày", lùi "từ ngày" về đúng 3 tháng và báo cho người xem.
+ * Trả về [from, to, đã_bị_cắt].
  */
-function date_range_from_get(): array
+function date_range_from_get(?array $src = null): array
 {
+    $src = $src ?? $_GET;
     $today = date('Y-m-d');
-    $from = (string)($_GET['from'] ?? date('Y-m-01'));
-    $to = (string)($_GET['to'] ?? $today);
+    $from = (string)($src['from'] ?? date('Y-m-01'));
+    $to = (string)($src['to'] ?? $today);
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $from) || !strtotime($from)) $from = date('Y-m-01');
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $to) || !strtotime($to)) $to = $today;
     if ($from > $to) [$from, $to] = [$to, $from];
     $min = date('Y-m-d', strtotime($to . ' -' . RANGE_MAX_MONTHS . ' months'));
+    $cut = false;
     if ($from < $min) {
-        flash('Chỉ chọn được tối đa ' . RANGE_MAX_MONTHS . ' tháng mỗi lần. App đang hiện ' . date('d/m/Y', strtotime($min)) . ' – ' . date('d/m/Y', strtotime($to))
-            . '. Muốn xem đoạn trước đó, chọn lại từ ngày đến ngày trong ' . RANGE_MAX_MONTHS . ' tháng. Cần cả năm thì dùng Xuất Excel.', 'warn');
+        flash('Chỉ chọn được tối đa ' . RANGE_MAX_MONTHS . ' tháng mỗi lần. App đã đổi thành ' . date('d/m/Y', strtotime($min)) . ' – ' . date('d/m/Y', strtotime($to))
+            . '. Muốn xem đoạn trước đó, chọn lại từ ngày đến ngày trong ' . RANGE_MAX_MONTHS . ' tháng.', 'warn');
         $from = $min;
+        $cut = true;
     }
-    return [$from, $to];
+    return [$from, $to, $cut];
 }
 
 /** Nút chọn nhanh khoảng ngày cho trang Doanh thu / Sổ thu chi. */
