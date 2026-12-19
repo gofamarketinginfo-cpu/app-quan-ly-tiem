@@ -12,7 +12,7 @@ $freeItems = [
     ['🍽️', 'Gọi món bằng QR tại bàn', 'Khách quét mã, tự gọi món. Màn hình bếp / pha chế nhận món ngay.'],
     ['👥', 'Khách hàng, công nợ, thẻ liệu trình', 'Lưu khách theo số điện thoại, lịch sử mua, ghi nợ, gói buổi / thẻ thành viên.'],
     ['📦', 'Kho hàng', 'Nhập hàng theo thùng, quét mã vạch, cảnh báo sắp hết, xem hàng đã dùng.'],
-    ['💰', 'Doanh thu, sổ thu chi, chốt ca', 'Xem doanh thu ' . $fl['report_days'] . ' ngày gần nhất, tiền mặt / chuyển khoản, lãi gộp, ghi chi phí, đối chiếu tiền cuối ca.'],
+    ['💰', 'Doanh thu, sổ thu chi, chốt ca', 'Xem doanh thu theo từ ngày đến ngày (tối đa 3 tháng mỗi lần), tiền mặt / chuyển khoản, lãi gộp, ghi chi phí, đối chiếu tiền cuối ca.'],
     ['🧑‍🤝‍🧑', 'Nhân viên và phân quyền', 'Đến ' . $fl['users'] . ' tài khoản. Nhân viên chỉ bán hàng, doanh thu chỉ chủ tiệm xem.'],
     ['🗂️', number_format($fl['products'], 0, ',', '.') . ' dịch vụ / món / sản phẩm', 'Có sẵn danh sách mẫu theo ngành, chỉ cần sửa giá cho đúng tiệm.'],
     ['📊', 'Xuất Excel, nhật ký, sao lưu', 'Tải dữ liệu về máy bất cứ lúc nào. Dữ liệu được sao lưu tự động mỗi đêm.'],
