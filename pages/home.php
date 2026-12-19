@@ -29,7 +29,7 @@ $tagline = setting('tagline', 'Phần mềm quản lý bán hàng miễn phí ch
 <header class="hero">
   <nav class="hnav">
     <span class="logo"><?= brand_html() ?></span>
-    <span class="hnav-r"><?php if ($zalo): ?><a class="hnav-zalo" href="<?= h(zalo_link($zalo)) ?>" target="_blank" rel="noopener" title="Nhắn Zalo hỗ trợ"><i>Zalo</i><span>Hỗ trợ</span></a><?php endif; ?><a class="login-link" href="<?= url('login') ?>">Đăng nhập</a><a class="btn small" href="<?= url('register') ?>">Đăng ký miễn phí</a></span>
+    <span class="hnav-r"><?php if ($zalo): ?><a class="hnav-zalo" href="<?= h(zalo_link($zalo)) ?>" target="_blank" rel="noopener" title="Nhắn Zalo hỗ trợ"><i>Zalo</i><span>Hỗ trợ</span></a><?php endif; ?><a class="login-link guide-link" href="<?= url('guide') ?>">Hướng dẫn</a><a class="login-link" href="<?= url('login') ?>">Đăng nhập</a><a class="btn small" href="<?= url('register') ?>">Đăng ký miễn phí</a></span>
   </nav>
   <div class="hero-grid">
     <div class="hero-in">
@@ -90,11 +90,18 @@ $tagline = setting('tagline', 'Phần mềm quản lý bán hàng miễn phí ch
   </section>
 
   <section class="sec">
-    <div class="sec-head"><span class="kicker">Bắt đầu</span><h2>3 bước là dùng được</h2></div>
+    <div class="sec-head"><span class="kicker">Bắt đầu</span><h2>3 bước là dùng được</h2><p>Mỗi ngành có bản <a href="<?= url('guide') ?>">hướng dẫn sử dụng</a> riêng, đọc khoảng 5 phút.</p></div>
     <div class="steps">
       <div class="step"><b>Đăng ký</b><p>Chọn ngành, nhập tên tiệm và số điện thoại.</p></div>
       <div class="step"><b>Thêm dịch vụ / món</b><p>Dùng danh sách mẫu có sẵn, sửa giá cho đúng tiệm.</p></div>
       <div class="step"><b>Bán hàng</b><p>Tạo hóa đơn, nhận lịch hẹn, nhận đơn gọi món ngay.</p></div>
+    </div>
+  </section>
+
+  <section class="sec" id="huong-dan">
+    <div class="sec-head"><span class="kicker">Hướng dẫn sử dụng</span><h2>Hướng dẫn riêng cho từng ngành</h2><p>Từng bước từ lúc tạo tiệm, thêm dịch vụ / món, đến công việc hằng ngày và cuối tháng.</p></div>
+    <div class="guide-chips">
+      <?php foreach (INDUSTRIES as $k => $it): ?><a href="<?= url('guide', ['nganh' => $k]) ?>"><i><?= $it['icon'] ?></i><?= h($it['name']) ?></a><?php endforeach; ?>
     </div>
   </section>
 
@@ -118,7 +125,7 @@ $tagline = setting('tagline', 'Phần mềm quản lý bán hàng miễn phí ch
   <?= h(brand()) ?>
   <?php if ($hotline): ?> · Hotline: <a href="tel:<?= h($hotline) ?>"><?= h($hotline) ?></a><?php endif; ?>
   <?php if ($zalo): ?> · <a href="<?= h(zalo_link($zalo)) ?>" target="_blank">Zalo hỗ trợ</a><?php endif; ?>
-  · <a href="<?= url('privacy') ?>">Chính sách bảo mật</a> · <a href="<?= url('terms') ?>">Điều khoản sử dụng</a>
+  · <a href="<?= url('guide') ?>">Hướng dẫn sử dụng</a> · <a href="<?= url('privacy') ?>">Chính sách bảo mật</a> · <a href="<?= url('terms') ?>">Điều khoản sử dụng</a>
 </footer>
 <script>
 var deferred;

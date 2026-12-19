@@ -243,6 +243,7 @@ function layout_start(string $title, bool $nav = true): void
     if (!is_support_mode()) {
         $menuDefs['account'] = ['Tài khoản của tôi', 'key'];
     }
+    $menuDefs['guide'] = ['Hướng dẫn sử dụng', 'book'];
     if ($u['role'] === 'owner' && !is_support_mode()) {
         $menuDefs['support'] = ['Hỗ trợ', 'help'];
     }
@@ -252,7 +253,7 @@ function layout_start(string $title, bool $nav = true): void
     }
     $userMenu = [];
     foreach ($menuDefs as $k => [$label, $ico]) {
-        $userMenu[$k] = [$label, $ico, url($k), $active === $k];
+        $userMenu[$k] = [$label, $ico, $k === 'guide' ? url('guide', ['nganh' => industry_key($shop['industry'] ?? '')]) : url($k), $active === $k];
     }
     $bottomKeys = is_support_mode() ? ['dashboard', 'products', 'staff', 'qr']
         : ['dashboard', 'pos', !empty($ind['qr']) && !$merged ? 'live' : 'orders', $ind['booking'] ? 'bookings' : (can_see_money() ? 'report' : 'customers')];
