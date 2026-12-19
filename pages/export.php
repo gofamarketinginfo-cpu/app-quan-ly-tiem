@@ -42,8 +42,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($k === 'revenue') {
             // Giống trang Doanh thu: hóa đơn đã thu đủ tiền, tính theo ngày thu tiền
             $days = q("SELECT d, SUM(n) n, SUM(s) s, SUM(cash) cash, SUM(transfer) transfer, SUM(disc) disc, SUM(cogs) cogs FROM (
-                SELECT DATE(paid_at) d, COUNT(*) n, SUM(total) s, SUM(CASE WHEN payment_method='cash' THEN total ELSE 0 END) cash,
-                       SUM(CASE WHEN payment_method='transfer' THEN total ELSE 0 END) transfer, SUM(discount) disc, 0 cogs
+                SELECT DATE(paid_at) d, COUNT(*) n, SUM(total) s, SUM(" . PAID_CASH_SQL . ") cash,
+                       SUM(total - " . PAID_CASH_SQL . ") transfer, SUM(discount) disc, 0 cogs
                 FROM orders WHERE shop_id = ? AND status = 'paid' AND paid_at >= ? AND paid_at < ? + INTERVAL 1 DAY GROUP BY DATE(paid_at)
                 UNION ALL
                 SELECT DATE(o.paid_at) d, 0, 0, 0, 0, 0, SUM(i.cost * i.qty) FROM order_items i JOIN orders o ON o.id = i.order_id
@@ -76,12 +76,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ORDER BY o.id", [$sid, $from, $to, $from, $to])->fetchAll();
             $sheets['Hóa đơn'] = [
                 'head' => ['Mã', 'Ngày tạo', 'Ngày thu tiền', 'Trạng thái', 'Khách', 'SĐT khách', seat_word(), 'Nguồn', 'Nhân viên tạo', 'Tạm tính', 'Giảm giá', 'Tổng cộng', 'Đã thu trước / cọc', 'Còn nợ', 'Thanh toán', 'Ghi chú'],
-                'widths' => [10, 17, 17, 11, 20, 13, 8, 10, 16, 12, 11, 12, 12, 12, 13, 30],
+                'widths' => [10, 17, 17, 11, 20, 13, 8, 10, 16, 12, 11, 12, 12, 12, 14, 30],
                 'rows' => array_map(fn($o) => [
                     $o['code'], $fmt($o['created_at']), $o['status'] === 'paid' ? $fmt($o['paid_at']) : '', $status[$o['status']] ?? $o['status'],
                     $o['cname'] ?? 'Khách lẻ', $o['cphone'] ?? '', (string)($o['table_no'] ?? ''), $o['source'] === 'qr' ? 'Khách quét QR' : 'Tại quầy',
                     $o['uname'] ?? '', (int)$o['subtotal'], (int)$o['discount'], (int)$o['total'], (int)$o['prepaid'], $o['status'] === 'debt' ? order_remaining($o) : 0,
-                    $o['payment_method'] === 'transfer' ? 'Chuyển khoản' : 'Tiền mặt', (string)$o['note'],
+                    $o['split_pay'] ? 'Trả nhiều lần' : ($o['payment_method'] === 'transfer' ? 'Chuyển khoản' : 'Tiền mặt'), (string)$o['note'],
                 ], $rows),
             ];
         } elseif ($k === 'items') {

@@ -129,7 +129,8 @@ function shift_totals(int $sid, string $from, ?string $to = null): array
     $s['n'] = $s['orders'] + $s['payments'];
     $c = q("SELECT COALESCE(SUM(CASE WHEN kind='in' THEN amount END),0) cin, COALESCE(SUM(CASE WHEN kind='out' THEN amount END),0) cout
             FROM cashbook WHERE shop_id = ? AND method = 'cash' AND created_at >= ? AND created_at <= ?", [$sid, $from, $to])->fetch();
-    return ['orders' => (int)$s['n'], 'cash' => (int)$s['cash'], 'transfer' => (int)$s['transfer'], 'cash_in' => (int)$c['cin'], 'cash_out' => (int)$c['cout']];
+    return ['orders' => (int)$s['n'], 'cash' => (int)$s['cash'], 'transfer' => (int)$s['transfer'], 'cash_in' => (int)$c['cin'], 'cash_out' => (int)$c['cout'],
+        'cash_n' => $s['cash_n'], 'transfer_n' => (int)$s['n'] - $s['cash_n']];
 }
 
 /** Thêm 1 khoản thu / chi. */

@@ -9,8 +9,8 @@ $sid = sid();
 $rng = "paid_at >= ? AND paid_at < ? + INTERVAL 1 DAY";
 $rows = q(
     "SELECT DATE(paid_at) d, COUNT(*) n, SUM(total) s,
-            SUM(CASE WHEN payment_method='cash' THEN total ELSE 0 END) cash,
-            SUM(CASE WHEN payment_method='transfer' THEN total ELSE 0 END) transfer
+            SUM(" . PAID_CASH_SQL . ") cash,
+            SUM(total - " . PAID_CASH_SQL . ") transfer
      FROM orders WHERE shop_id = ? AND status = 'paid' AND $rng
      GROUP BY DATE(paid_at) ORDER BY d DESC",
     [$sid, $from, $to]
