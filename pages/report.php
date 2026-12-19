@@ -36,7 +36,7 @@ layout_start('Doanh thu');
   <button class="btn small alt">Xem</button>
   <?= date_range_chips('report') ?>
 </form>
-<p class="muted">Đang xem <b><?= date('d/m/Y', strtotime($from)) ?> – <?= date('d/m/Y', strtotime($to)) ?></b> · chọn tối đa <?= RANGE_MAX_MONTHS ?> tháng mỗi lần.<?php if (current_user()['role'] === 'owner'): ?> Cần lưu cả năm: <a href="<?= url('export', ['from' => $from, 'to' => $to]) ?>">Xuất Excel</a>.<?php endif; ?></p>
+<p class="muted">Đang xem <b><?= date('d/m/Y', strtotime($from)) ?> – <?= date('d/m/Y', strtotime($to)) ?></b> · chọn tối đa <?= RANGE_MAX_MONTHS ?> tháng mỗi lần.<?php if (current_user()['role'] === 'owner'): ?> <a href="<?= url('export', ['from' => $from, 'to' => $to]) ?>">Xuất Excel khoảng này</a>.<?php endif; ?></p>
 <div class="stats"><div class="stat"><span>Tổng doanh thu</span><b><?= money($total) ?></b></div>
 <div class="stat"><span>Số hóa đơn</span><b><?= array_sum(array_column($rows, 'n')) ?></b></div>
 <?php if ($cogs > 0): ?><div class="stat"><span>Giá vốn hàng đã bán</span><b><?= money($cogs) ?></b></div>

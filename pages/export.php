@@ -20,16 +20,17 @@ $sets['stockmoves'] = ['Nhập xuất kho', 'Lịch sử nhập hàng, bán, ki�
 $sets['cashbook'] = ['Sổ thu chi', 'Tiền bán hàng mỗi ngày + các khoản thu, chi khác'];
 $sets['log'] = ['Nhật ký hoạt động', 'Ai làm gì, lúc nào'];
 
-$from = (string)($_POST['from'] ?? $_GET['from'] ?? date('Y-m-01'));
-$to = (string)($_POST['to'] ?? $_GET['to'] ?? date('Y-m-d'));
-if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) $from = date('Y-m-01');
-if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) $to = date('Y-m-d');
-if ($from > $to) [$from, $to] = [$to, $from];
+// Giống Doanh thu / Sổ thu chi: tối đa 3 tháng mỗi lần
+[$from, $to, $cut] = date_range_from_get($_SERVER['REQUEST_METHOD'] === 'POST' ? $_POST : $_GET);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $pick = array_values(array_intersect(array_keys($sets), (array)($_POST['sets'] ?? [])));
     if (!$pick) {
         flash('Chọn ít nhất một loại dữ liệu để xuất.', 'err');
+        redirect(url('export', ['from' => $from, 'to' => $to]));
+    }
+    if ($cut) {
+        // Quá 3 tháng: không tải file, quay lại trang để chủ tiệm xem khoảng ngày đã đổi rồi bấm tải lại
         redirect(url('export', ['from' => $from, 'to' => $to]));
     }
     @set_time_limit(120);
@@ -198,10 +199,11 @@ layout_start('Xuất Excel');
   <div class="chips" style="margin:4px 0 10px">
     <?php foreach (['Hôm nay' => [date('Y-m-d'), date('Y-m-d')], 'Tháng này' => [date('Y-m-01'), date('Y-m-d')],
         'Tháng trước' => [date('Y-m-01', strtotime('first day of last month')), date('Y-m-t', strtotime('last day of last month'))],
-        'Năm nay' => [date('Y-01-01'), date('Y-m-d')]] as $l => [$f, $t]): ?>
+        '3 tháng gần nhất' => [date('Y-m-d', strtotime('-' . RANGE_MAX_MONTHS . ' months')), date('Y-m-d')]] as $l => [$f, $t]): ?>
       <a class="chip" href="<?= url('export', ['from' => $f, 'to' => $t]) ?>"><?= h($l) ?></a>
     <?php endforeach; ?>
   </div>
+  <p class="muted small">Mỗi lần xuất tối đa <?= RANGE_MAX_MONTHS ?> tháng. Cần cả năm thì xuất 4 lần (mỗi quý 1 file).</p>
   <div class="label">Chọn dữ liệu cần xuất (mỗi loại là 1 trang trong file Excel)</div>
   <div class="export-list">
     <?php foreach ($sets as $k => [$l, $d]): ?>
