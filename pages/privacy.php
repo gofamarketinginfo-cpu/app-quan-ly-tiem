@@ -59,7 +59,7 @@ layout_start('Chính sách bảo mật', false);
   <h2>6. Quyền của chủ tiệm</h2>
   <ul>
     <li>Xem, sửa dữ liệu của tiệm bất cứ lúc nào trong phần mềm.</li>
-    <li>Tự tải bản sao dữ liệu của tiệm ra file Excel bất cứ lúc nào (mục <b>Xuất Excel</b>), hoặc yêu cầu chúng tôi gửi bản sao toàn bộ dữ liệu.</li>
+    <li>Tự tải bản sao dữ liệu của tiệm ra file Excel bất cứ lúc nào (mục <b>Xuất Excel</b>, mỗi lần tối đa 3 tháng), hoặc yêu cầu chúng tôi gửi bản sao toàn bộ dữ liệu.</li>
     <li>Yêu cầu <b>xóa vĩnh viễn</b> tài khoản và toàn bộ dữ liệu. Chúng tôi xóa trong vòng 7 ngày làm việc và xác nhận lại.</li>
     <li>Khách của tiệm muốn xem, sửa hoặc xóa thông tin của mình xin liên hệ trực tiếp với tiệm. Chúng tôi sẽ hỗ trợ tiệm thực hiện.</li>
   </ul>

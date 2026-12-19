@@ -356,8 +356,8 @@ function guide_sections(string $key): array
     $end = [
         'Nếu dùng <b>Chốt ca</b>: đầu ca bấm <b>Mở ca</b> và nhập tiền lẻ có sẵn; cuối ca đếm tiền két và bấm <b>Chốt ca</b>. App so với tiền đã bán và báo chênh lệch.',
         'Tiền chi trong ngày (mua đá, tiền điện, ứng lương): ghi ở <b>Tiền &amp; báo cáo → Sổ thu chi</b>.',
-        'Xem <b>Doanh thu</b>: theo ngày, tiền mặt và chuyển khoản, ' . h($item) . ' bán chạy, lãi gộp.',
-        'Cuối tháng bấm <b>Xuất Excel</b> để lưu dữ liệu về máy. Dữ liệu cũng được sao lưu tự động mỗi đêm.',
+        'Xem <b>Doanh thu</b>: chọn từ ngày đến ngày (tối đa 3 tháng mỗi lần), xem tiền mặt và chuyển khoản, ' . h($item) . ' bán chạy, lãi gộp.',
+        'Cuối tháng bấm <b>Xuất Excel</b> để lưu doanh thu, hóa đơn, sổ thu chi về máy (mỗi lần tối đa 3 tháng, cả năm thì xuất mỗi quý 1 file). Dữ liệu cũng được sao lưu tự động mỗi đêm.',
     ];
 
     return [
