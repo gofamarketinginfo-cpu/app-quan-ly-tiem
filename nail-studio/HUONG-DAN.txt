@@ -1,0 +1,8 @@
+NAIL STUDIO 3D (bản demo, tách riêng khỏi app quản lý tiệm)
+
+Mở: đưa cả thư mục nail-studio lên hosting rồi vào /nail-studio/
+Đổi link đặt lịch và bảng giá: sửa file config.js
+Đổi mẫu có sẵn: mảng LOOKS trong app.js
+Đổi tên tiệm: chữ "Maison Vela" trong index.html
+
+three.min.js là thư viện Three.js 0.159 (giấy phép MIT).
