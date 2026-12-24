@@ -1,7 +1,7 @@
 /* Mỗi tiệm chỉ cần sửa file này */
 window.SALON = {
-  // Link đặt lịch của tiệm, ví dụ: https://app.gofabooking.com/book.php?s=ten-tiem
-  bookingUrl: 'https://app.gofabooking.com/',
+  // Link đặt lịch của tiệm, ví dụ: https://gofabooking.com/b/ten-tiem
+  bookingUrl: 'https://gofabooking.com/b/pro-nails-spa',
   // Giá mẫu (USD)
   price: {
     length: [45, 55, 65, 80],                 // Short, Medium, Long, Extra long
