@@ -8,8 +8,8 @@ window.SALON = {
     const n = d.nails, count = f => n.filter(f).length * 2, out = []; // x2 vì hai bàn tay
     const special = ['ombre', 'french', 'double', 'diagonal', 'vtip', 'none'];
     out.push(count(x => x.art === 'ombre') ? ['Solar/ Ombre nails, full set', 65] : ['Full set with regular color, full set', 40]);
-    if (d.shape >= 3) out.push(['Special shape', 5]);
-    if (d.len >= 2) out.push(['Extra length', 0, true]);
+    if (n.some(x => x.shape >= 3)) out.push(['Special shape', 5]);
+    if (n.some(x => x.len >= 2)) out.push(['Extra length', 0, true]);
     const chrome = count(x => x.finish === 'chrome'); if (chrome) out.push(['Chrome', chrome <= 2 ? 5 : chrome <= 4 ? 10 : 15, true]);
     if (count(x => x.finish === 'cateye')) out.push(['Cat eye', 10]);
     if (count(x => ['french', 'double', 'diagonal', 'vtip'].includes(x.art))) out.push(['French (color) tips', 15, true]);

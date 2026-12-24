@@ -45,7 +45,7 @@ const LOOKS = [
   { name: 'New Year Sparkle', tag: 'Holiday', desc: 'Navy, silver stars and champagne glitter for the countdown.', hi: '#34467e', shape: 3, len: 2, nails: five(nail('#14204a', 'gloss', { art: 'glitterfade', artColor: '#d9a441' }), { 1: { art: 'stars', artColor: '#c9ced6' }, 3: { art: 'none', color: '#d9a441', finish: 'glitter' } }) }
 ];
 const BLACK = '#0a0806'; LOOKS.forEach(l => { l.bg = BLACK; l.img = 'looks/' + l.name.toLowerCase().replace(/[^a-z]+/g, '-') + '.jpg'; }); // nền đen theo logo, mỗi mẫu chỉ đổi quầng sáng
-const pick = l => ({ shape: l.shape, len: l.len, skin: st ? st.skin : 1, nails: l.nails.map(n => ({ ...n })) });
+const pick = l => ({ skin: st ? st.skin : 1, nails: l.nails.map(n => ({ shape: l.shape, len: l.len, ...n })) }); // dáng + độ dài lưu riêng từng ngón
 
 /* ---------- trạng thái ---------- */
 let st = null, look = 0, sel = -1, tab = 'looks', studio = false, setView = false, zoom = false, past = [], future = [];
@@ -54,14 +54,14 @@ const KEY = 'nail-studio-v1';
 const valid = d => { // chỉ nhận dữ liệu đúng khuôn (link chia sẻ do người khác tạo)
   try {
     const hex = c => /^#[0-9a-f]{6}$/i.test(c), int = (v, n) => Number.isInteger(v) && v >= 0 && v < n;
-    if (!int(d.shape, 6) || !int(d.len, 4) || !int(d.skin, SKINS.length) || d.nails.length !== 5) return null;
-    return { shape: d.shape, len: d.len, skin: d.skin, nails: d.nails.map(n => { if (!hex(n.color) || !hex(n.artColor) || !hex(n.textColor) || !Object.hasOwn(N.FINISHES, n.finish) || !Object.hasOwn(N.ARTS, n.art) || !Object.hasOwn(N.GEMS, n.gem) || !Object.hasOwn(N.FONTS, n.font)) throw 0; return nail(n.color, n.finish, { art: n.art, artColor: n.artColor, gem: n.gem, text: [...String(n.text)].slice(0, 3).join(''), font: n.font, textColor: n.textColor }); }) };
+    if (!int(d.skin, SKINS.length) || d.nails.length !== 5) return null;
+    return { skin: d.skin, nails: d.nails.map(n => { const shape = n.shape ?? d.shape, len = n.len ?? d.len; /* bản lưu cũ để chung cả tay */ if (!int(shape, 6) || !int(len, 4) || !hex(n.color) || !hex(n.artColor) || !hex(n.textColor) || !Object.hasOwn(N.FINISHES, n.finish) || !Object.hasOwn(N.ARTS, n.art) || !Object.hasOwn(N.GEMS, n.gem) || !Object.hasOwn(N.FONTS, n.font)) throw 0; return nail(n.color, n.finish, { shape, len, art: n.art, artColor: n.artColor, gem: n.gem, text: [...String(n.text)].slice(0, 3).join(''), font: n.font, textColor: n.textColor }); }) };
   } catch { return null; }
 };
 const saved = () => { try { return valid(JSON.parse(localStorage.getItem(KEY))); } catch { return null; } };
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch {} };
-const encode = d => 'd-' + [...new TextEncoder().encode(JSON.stringify([d.shape, d.len, d.skin, d.nails.map(n => [n.color, n.finish, n.art, n.artColor, n.gem, n.text, n.font, n.textColor])]))].map(b => b.toString(16).padStart(2, '0')).join('');
-const decode = h => { try { const [shape, len, skin, ns] = JSON.parse(new TextDecoder().decode(new Uint8Array(h.slice(2).match(/../g).map(x => parseInt(x, 16))))); return valid({ shape, len, skin, nails: ns.map(a => ({ color: a[0], finish: a[1], art: a[2], artColor: a[3], gem: a[4], text: a[5], font: a[6], textColor: a[7] })) }); } catch { return null; } };
+const encode = d => 'd-' + [...new TextEncoder().encode(JSON.stringify([0, 0, d.skin, d.nails.map(n => [n.color, n.finish, n.art, n.artColor, n.gem, n.text, n.font, n.textColor, n.shape, n.len])]))].map(b => b.toString(16).padStart(2, '0')).join('');
+const decode = h => { try { const [shape, len, skin, ns] = JSON.parse(new TextDecoder().decode(new Uint8Array(h.slice(2).match(/../g).map(x => parseInt(x, 16))))); return valid({ shape, len, skin, nails: ns.map(a => ({ color: a[0], finish: a[1], art: a[2], artColor: a[3], gem: a[4], text: a[5], font: a[6], textColor: a[7], shape: a[8], len: a[9] })) }); } catch { return null; } };
 
 /* ---------- 3D ---------- */
 let R3 = null;
@@ -109,13 +109,13 @@ function init3d() {
     g.add(mesh, gemsG); rig.add(g);
     return { h, g, gemsG, col, mr, mat, mesh, fk: '', pk: '' };
   });
-  const lenOf = (it, d) => it.h.bed + N.EXT[d.len] * (.75 + it.h.w * .42);
+  const lenOf = (it, n) => it.h.bed + N.EXT[n.len] * (.75 + it.h.w * .42);
   function apply(d) {
     skin.color.set(SKINS[d.skin]); skin.sheenColor.set(N.mix(SKINS[d.skin], '#ff8a70', .5));
     items.forEach((it, i) => {
-      const n = d.nails[i], fk = d.shape + '/' + d.len, L = lenOf(it, d);
+      const n = d.nails[i], fk = n.shape + '/' + n.len, L = lenOf(it, n);
       if (it.fk !== fk) {
-        it.f = N.form(d.shape, it.h.w, L); it.mesh.geometry.dispose(); it.mesh.geometry = N.geometry(T, it.f); it.fk = fk;
+        it.f = N.form(n.shape, it.h.w, L); it.mesh.geometry.dispose(); it.mesh.geometry = N.geometry(T, it.f); it.fk = fk;
         for (const c of [it.col, it.mr]) { c.width = 300; c.height = Math.round(300 * L / it.f.arc); }
         for (const k of ['map', 'roughnessMap']) it.mat[k]?.dispose();
         const mk = c => { const t = new T.CanvasTexture(c); t.anisotropy = 8; return t; };
@@ -156,7 +156,7 @@ function init3d() {
     const small = innerWidth <= 860;
     if (setView) { cx = 0; cy = 0; w = 10.4; h = 6.5; }
     else if (studio) { cx = .1; cy = small ? 3.7 : 3.2; w = 13; h = small ? 19.5 : 18.5; }
-    else if (small) { cy = 3.5 + st.len * .15; h = 31.5; w = 14; }
+    else if (small) { cy = 3.5 + Math.max(...st.nails.map(n => n.len)) * .15; h = 31.5; w = 14; }
     if (zoom || (studio && sel >= 0 && zoom)) { const it = items[sel < 0 ? 3 : sel]; v3.set(0, it.f.L * .45, 0).applyQuaternion(it.g.quaternion).multiplyScalar(it.g.scale.x).add(it.g.position).applyQuaternion(rig.quaternion); cx = v3.x; cy = v3.y; h = it.f.L + 1.6; w = 3.4; }
     const t = Math.tan(cam.fov * Math.PI / 360);
     return { x: cx, y: cy, d: Math.max(h / 2 / t, w / 2 / t / (W / Hh)) };
@@ -203,8 +203,10 @@ const services = () => S.services(st);
 const price = () => { const l = services(); return '$' + l.reduce((t, x) => t + x[1], 0) + (l.some(x => x[2]) ? ' & up' : ''); };
 function notes() {
   const groups = {};
-  st.nails.forEach((n, i) => { const d = [colorName(n.color) + ' ' + N.FINISHES[n.finish].toLowerCase(), n.art !== 'none' && N.ARTS[n.art].toLowerCase() + (n.art === 'tortoise' ? '' : ' in ' + colorName(n.artColor).toLowerCase()), n.gem !== 'none' && N.GEMS[n.gem].toLowerCase(), n.text && `"${n.text}"`].filter(Boolean).join(' + '); (groups[d] ||= []).push(FINGER[i]); });
-  return `${N.SHAPES[st.shape]}, ${N.LENGTHS[st.len].toLowerCase()}. ` + Object.entries(groups).map(([d, f]) => `${f.length === 5 ? 'All' : f.join('/')}: ${d}`).join('. ') + '.';
+  st.nails.forEach((n, i) => { const d = [`${N.SHAPES[n.shape]} ${N.LENGTHS[n.len].toLowerCase()} ` + colorName(n.color) + ' ' + N.FINISHES[n.finish].toLowerCase(), n.art !== 'none' && N.ARTS[n.art].toLowerCase() + (n.art === 'tortoise' ? '' : ' in ' + colorName(n.artColor).toLowerCase()), n.gem !== 'none' && N.GEMS[n.gem].toLowerCase(), n.text && `"${n.text}"`].filter(Boolean).join(' + '); (groups[d] ||= []).push(FINGER[i]); });
+  // cả tay cùng dáng/độ dài thì chỉ ghi một lần ở đầu
+  const [a] = st.nails, head = `${N.SHAPES[a.shape]} ${N.LENGTHS[a.len].toLowerCase()} `, same = st.nails.every(n => n.shape === a.shape && n.len === a.len);
+  return (same ? head.trim().replace(' ', ', ') + '. ' : '') + Object.entries(groups).map(([d, f]) => `${f.length === 5 ? 'All' : f.join('/')}: ${same ? d.slice(head.length) : d}`).join('. ') + '.';
 }
 
 /* ---------- giao diện ---------- */
@@ -218,8 +220,8 @@ const shapeSvg = i => { const f = N.form(i, .56, 1.95), pts = []; for (let k = 0
 const TABS = { looks: 'Looks', shape: 'Shape', color: 'Color', art: 'Art', gems: 'Gems', text: 'Letters', skin: 'Skin' };
 const who = () => sel < 0 ? 'all nails' : `the ${FINGER[sel].toLowerCase()} nail`;
 const PANES = {
-  looks: () => `<h3>Swap the whole set for a look</h3><div class="cells looks">${LOOKS.map((l, i) => `<button data-look="${i}"><img src="${l.img || ''}" alt="" loading="lazy">${esc(l.name)}</button>`).join('')}</div>`,
-  shape: () => `<h3>Shape</h3><div class="cells">${N.SHAPES.map((s, i) => `<button data-all="shape" data-v="${i}" ${pressed(st.shape === i)}>${shapeSvg(i)}${s}</button>`).join('')}</div><h3>Length</h3><div class="chips">${N.LENGTHS.map((s, i) => `<button data-all="len" data-v="${i}" ${pressed(st.len === i)}>${s}</button>`).join('')}</div><small>Shape and length apply to every nail.</small>`,
+  looks: () => `<h3>${sel < 0 ? 'Swap the whole set for a look' : 'Put a look on ' + who() + ' only'}</h3><div class="cells looks">${LOOKS.map((l, i) => `<button data-look="${i}"><img src="${l.img || ''}" alt="" loading="lazy">${esc(l.name)}</button>`).join('')}</div>`,
+  shape: () => `<h3>Shape for ${who()}</h3><div class="cells">${N.SHAPES.map((s, i) => `<button data-set="shape" data-v="${i}" ${pressed(now('shape') === i)}>${shapeSvg(i)}${s}</button>`).join('')}</div><h3>Length for ${who()}</h3><div class="chips">${N.LENGTHS.map((s, i) => `<button data-set="len" data-v="${i}" ${pressed(now('len') === i)}>${s}</button>`).join('')}</div><small>${sel < 0 ? 'Changes every nail. Pick a finger above, or tap a nail on the hand, to change just one.' : 'Only this nail changes. Choose All to change the whole hand.'}</small>`,
   color: () => `<h3>Polish for ${who()}</h3>${swatches('color', 'c1')}<h3>Finish</h3><div class="cells">${Object.entries(N.FINISHES).map(([k, n]) => `<button data-set="finish" data-v="${k}" ${pressed(now('finish') === k)}><canvas data-fin="${k}" width="80" height="124"></canvas>${n}</button>`).join('')}</div>`,
   art: () => `<h3>Art color for ${who()}</h3>${swatches('artColor', 'c2')}${Object.entries(N.ART_GROUPS).map(([g, l]) => `<h3>${g}</h3><div class="cells">${Object.entries(l).map(([k, n]) => `<button data-set="art" data-v="${k}" ${pressed(now('art') === k)}><canvas data-art="${k}" width="80" height="124"></canvas>${n}</button>`).join('')}</div>`).join('')}`,
   gems: () => `<h3>Gems and charms for ${who()}</h3><div class="chips">${Object.entries(N.GEMS).map(([k, n]) => `<button data-set="gem" data-v="${k}" ${pressed(now('gem') === k)}>${n}</button>`).join('')}</div><small>Tip: accent one or two nails. Tap a nail on the hand to choose it.</small>`,
@@ -252,8 +254,8 @@ function openStudio(keep) { studio = true; past = []; future = []; sel = -1; zoo
 function closeStudio() { studio = zoom = setView = false; document.documentElement.classList.remove('studio'); R3?.face(); showLook(look); scrollTo(0, 0); R3?.size(); }
 function surprise() {
   const r = Math.random, any = a => a[Math.floor(r() * a.length)], base = any(COLORS)[1], ac = any(COLORS.filter(c => c[1] !== base))[1], arts = Object.keys(N.ARTS).filter(k => k !== 'none'), fin = any(['gloss', 'gloss', 'chrome', 'cateye', 'glitter', 'pearl', 'matte', 'jelly']);
-  st.shape = Math.floor(r() * 6); st.len = Math.floor(r() * 4); const art = any(arts), a = any([[1, 3], [2], [3], [2, 4]]), gem = any(['one', 'trio', 'line', 'crown', 'pearls', 'heart', 'bow', 'halo', 'pave']);
-  st.nails = five(nail(base, fin)); a.forEach(i => Object.assign(st.nails[i], { art, artColor: ac, finish: 'gloss' })); st.nails[any([0, 3])].gem = gem;
+  const shape = Math.floor(r() * 6), len = Math.floor(r() * 4), art = any(arts), a = any([[1, 3], [2], [3], [2, 4]]), gem = any(['one', 'trio', 'line', 'crown', 'pearls', 'heart', 'bow', 'halo', 'pave']);
+  st.nails = five(nail(base, fin, { shape, len })); a.forEach(i => Object.assign(st.nails[i], { art, artColor: ac, finish: 'gloss' })); st.nails[any([0, 3])].gem = gem;
 }
 function bookSheet() {
   const l = LOOKS[look]; $('#shot').src = R3 ? R3.shoot(640, 860, false, l.bg, l.hi) : ''; $('#summary').textContent = notes(); $('#price2').textContent = price(); $('#svc').innerHTML = services().map(([n, p, up]) => `<li><span>${esc(n)}</span><b>${p ? '$' + p + (up ? ' & up' : '') : 'ask salon'}</b></li>`).join(''); $('#copy').textContent = 'Copy design notes';
@@ -262,11 +264,11 @@ function bookSheet() {
 
 document.addEventListener('click', e => {
   const b = e.target.closest('button,a'); if (!b) return; const d = b.dataset;
-  if (d.look !== undefined) { const i = +d.look; if (studio) { look = i; theme(LOOKS[i]); edit(() => { st = pick(LOOKS[i]); }); } else showLook(i); if (b.closest('#grid')) openStudio(); }
+  if (d.look !== undefined) { const i = +d.look; if (studio && sel >= 0) { const l = pick(LOOKS[i]).nails; edit(() => { st.nails[sel] = l[sel].art !== 'none' || l[sel].gem !== 'none' ? l[sel] : l.find(n => n.art !== 'none' || n.gem !== 'none') || l[sel]; }); } else if (studio) { look = i; theme(LOOKS[i]); edit(() => { st = pick(LOOKS[i]); }); } else showLook(i); if (b.closest('#grid')) openStudio(); }
   else if (d.tag) { tag = d.tag; fill(); $$('#thumbs button').forEach((b, k) => b.setAttribute('aria-pressed', k === look)); $(`[data-tag="${tag}"]`).focus(); }
   else if (d.f) { sel = +d.f; ui(); }
   else if (d.tab) { tab = d.tab; ui(); }
-  else if (d.set) each(n => { n[d.set] = d.v; if (d.set === 'artColor' && n.art === 'none' && sel >= 0) n.art = 'french'; });
+  else if (d.set) each(n => { n[d.set] = d.set === 'shape' || d.set === 'len' ? +d.v : d.v; if (d.set === 'artColor' && n.art === 'none' && sel >= 0) n.art = 'french'; });
   else if (d.all) edit(() => { st[d.all] = +d.v; });
   else if (d.t === 'undo' && past.length) { future.push(JSON.stringify(st)); st = JSON.parse(past.pop()); changed(); }
   else if (d.t === 'redo' && future.length) { past.push(JSON.stringify(st)); st = JSON.parse(future.pop()); changed(); }
