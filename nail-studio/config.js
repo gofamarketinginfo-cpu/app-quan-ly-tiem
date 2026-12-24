@@ -6,13 +6,13 @@ window.SALON = {
      d = thiết kế; trả về [tên dịch vụ đúng như trên trang đặt lịch, giá, true nếu là "giá từ"] */
   services(d) {
     const n = d.nails, count = f => n.filter(f).length * 2, out = []; // x2 vì hai bàn tay
-    const special = ['ombre', 'french', 'vtip', 'none'];
+    const special = ['ombre', 'french', 'double', 'diagonal', 'vtip', 'none'];
     out.push(count(x => x.art === 'ombre') ? ['Solar/ Ombre nails, full set', 65] : ['Full set with regular color, full set', 40]);
     if (d.shape >= 3) out.push(['Special shape', 5]);
     if (d.len >= 2) out.push(['Extra length', 0, true]);
     const chrome = count(x => x.finish === 'chrome'); if (chrome) out.push(['Chrome', chrome <= 2 ? 5 : chrome <= 4 ? 10 : 15, true]);
     if (count(x => x.finish === 'cateye')) out.push(['Cat eye', 10]);
-    if (count(x => x.art === 'french' || x.art === 'vtip')) out.push(['French (color) tips', 15, true]);
+    if (count(x => ['french', 'double', 'diagonal', 'vtip'].includes(x.art))) out.push(['French (color) tips', 15, true]);
     const art = count(x => !special.includes(x.art) || x.text || x.gem !== 'none');
     if (art) out.push(art === 10 ? ['Full nail art design', 20, true] : ['Nail art design', 5, true]);
     return out;
