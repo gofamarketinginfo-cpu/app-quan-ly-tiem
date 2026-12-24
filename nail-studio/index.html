@@ -16,7 +16,7 @@
 
   <header>
     <a class="logo" href="#top"><img src="logo.png" alt="Pro Nails &amp; Spa"></a>
-    <nav class="hero-only"><a href="#lookbook">Looks</a><a href="#how">How it works</a><a data-book href="#">Book</a></nav>
+    <nav class="hero-only"><a href="#lookbook">Looks</a><a href="#prices">Prices</a><a href="#visit">Visit</a><a data-book href="#">Book</a></nav>
     <button class="studio-only ghostbtn" id="exit">Back to looks</button>
   </header>
 
@@ -50,11 +50,20 @@
     <ol>
       <li><h3>Design it</h3><p>Choose shape, length, polish, art, gems and letters. Do all ten the same or give one nail its own look.</p></li>
       <li><h3>See it</h3><p>Turn the hand, zoom in on each nail and match the skin tone to your own.</p></li>
-      <li><h3>Book it</h3><p>Pick your time online. Paste your design notes into the booking, so your nail tech knows the plan.</p></li>
+      <li><h3>Book it</h3><p>Pick your time online. Pick your services and time online, then paste your design into the notes for your tech.</p></li>
     </ol>
     <button class="solid" data-design>Open the studio</button>
   </section>
-  <footer><img src="logo.png" alt="Pro Nails &amp; Spa"><p>Demo site. The looks and prices are samples.</p><a data-book href="#">Book an appointment</a></footer>
+  <section class="prices" id="prices">
+    <h2>Popular services</h2>
+    <div class="menu" id="menu"></div>
+    <a class="line" data-book href="#">See the full menu and book</a>
+  </section>
+  <section class="visit" id="visit">
+    <div><h2>Come see us in Cookeville</h2><p><a href="https://www.google.com/maps/search/?api=1&amp;query=PRO+Nails+%26+Spa+541+S+Willow+Ave+105+Cookeville+TN+38501" target="_blank" rel="noopener">541 S Willow Ave #105, Cookeville, TN 38501</a></p><p><a href="tel:+19318540450">(931) 854-0450</a></p></div>
+    <ul class="list"><li><span>Monday to Thursday</span><b>9:30 am to 7 pm</b></li><li><span>Friday</span><b>9:30 am to 7:30 pm</b></li><li><span>Saturday</span><b>9 am to 7 pm</b></li><li><span>Sunday</span><b>11 am to 5 pm</b></li></ul>
+  </section>
+  <footer><img src="logo.png" alt="Pro Nails &amp; Spa"><p>Demo site. Looks are samples. Prices may change, the salon confirms.</p><a data-book href="#">Book an appointment</a></footer>
 </main>
 
 <dialog id="sheet" aria-labelledby="sh">
@@ -63,10 +72,10 @@
   <div>
     <h2 id="sh">Your design is ready</h2>
     <p id="summary"></p>
-    <p class="est"><b id="price2"></b> estimated, sample pricing</p>
+    <div><p class="est">Choose these when you book:</p><ul class="list" id="svc"></ul><p class="est"><b id="price2"></b> estimate</p></div>
     <button class="line" id="copy">Copy design notes</button>
     <a class="solid" id="go" target="_blank" rel="noopener">Continue to booking</a>
-    <small>Paste the notes into the booking’s note box. To keep the picture, press and hold it.</small>
+    <small>Paste the notes into “Notes for your tech”. To keep the picture, press and hold it.</small>
   </div>
 </dialog>
 <script src="config.js"></script>

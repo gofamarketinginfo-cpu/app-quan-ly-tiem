@@ -175,11 +175,8 @@ function init3d() {
 }
 
 /* ---------- giá + ghi chú ---------- */
-function price() {
-  const p = S.price; let t = p.length[st.len] + Math.max(...st.nails.map(n => p.finish[n.finish] || 0));
-  for (const n of st.nails) t += 2 * ((n.art !== 'none' ? p.art : 0) + (n.gem !== 'none' ? p.gems : 0) + (n.text ? p.letter : 0));
-  return '$' + t;
-}
+const services = () => S.services(st);
+const price = () => { const l = services(); return '$' + l.reduce((t, x) => t + x[1], 0) + (l.some(x => x[2]) ? ' & up' : ''); };
 function notes() {
   const groups = {};
   st.nails.forEach((n, i) => { const d = [colorName(n.color) + ' ' + N.FINISHES[n.finish].toLowerCase(), n.art !== 'none' && N.ARTS[n.art].toLowerCase() + (n.art === 'tortoise' ? '' : ' in ' + colorName(n.artColor).toLowerCase()), n.gem !== 'none' && N.GEMS[n.gem].toLowerCase(), n.text && `"${n.text}"`].filter(Boolean).join(' + '); (groups[d] ||= []).push(FINGER[i]); });
@@ -235,7 +232,7 @@ function surprise() {
   st.nails = five(nail(base, fin)); a.forEach(i => Object.assign(st.nails[i], { art, artColor: ac, finish: 'gloss' })); st.nails[any([0, 3])].gem = gem;
 }
 function bookSheet() {
-  const l = LOOKS[look]; $('#shot').src = R3 ? R3.shoot(640, 860, false, l.bg, l.hi) : ''; $('#summary').textContent = notes(); $('#price2').textContent = price(); $('#copy').textContent = 'Copy design notes';
+  const l = LOOKS[look]; $('#shot').src = R3 ? R3.shoot(640, 860, false, l.bg, l.hi) : ''; $('#summary').textContent = notes(); $('#price2').textContent = price(); $('#svc').innerHTML = services().map(([n, p, up]) => `<li><span>${esc(n)}</span><b>${p ? '$' + p + (up ? ' & up' : '') : 'ask salon'}</b></li>`).join(''); $('#copy').textContent = 'Copy design notes';
   const u = new URL(S.bookingUrl); u.searchParams.set('note', notes()); $('#go').href = u; $('#sheet').showModal();
 }
 
@@ -278,6 +275,7 @@ addEventListener('hashchange', route); addEventListener('popstate', route);
 $$('[data-book]').forEach(a => { a.href = S.bookingUrl; a.target = '_blank'; a.rel = 'noopener'; });
 const tile = (l, i) => `<button data-look="${i}" aria-label="${esc(l.name)}" title="${esc(l.name)}"><img src="${l.img || ''}" alt=""></button>`;
 const fill = () => { $('#thumbs').innerHTML = LOOKS.map(tile).join(''); $('#grid').innerHTML = LOOKS.map((l, i) => `<button data-look="${i}"><span style="background:${l.bg}"><img src="${l.img || ''}" alt=""></span><b>${esc(l.name)}</b><small>${esc(l.desc)}</small></button>`).join(''); };
+$('#menu').innerHTML = S.menu.map(([g, l]) => `<div><h3>${esc(g)}</h3><ul>${l.map(([n, p]) => `<li><span>${esc(n)}</span><b>${esc(p)}</b></li>`).join('')}</ul></div>`).join('');
 showLook(0);
 const fonts = Promise.race([Promise.all(Object.values(N.FONTS).map(f => document.fonts.load(`${f[3]} 40px ${f[1]}`, 'Aa'))), new Promise(r => setTimeout(r, 2500))]).catch(() => {});
 requestAnimationFrame(() => setTimeout(() => {
