@@ -3,7 +3,7 @@
  * Nâng cấp database. Chạy nhiều lần vẫn an toàn, không xóa dữ liệu.
  * schema.sql = cấu trúc bản 0.1.0; các bước dưới đây nâng lên bản mới nhất.
  */
-const SCHEMA_VERSION = 19;
+const SCHEMA_VERSION = 20;
 
 function mig_column_exists(PDO $pdo, string $table, string $col): bool
 {
@@ -491,6 +491,31 @@ function run_migrations(PDO $pdo): array
         // v1.12.0: đổi tên phần mềm thành GOFAViet (chỉ đổi tên thương hiệu, không đụng dữ liệu tiệm)
         $pdo->exec("REPLACE INTO settings (k, v) VALUES ('brand_name', 'GOFAViet')");
         $done[] = 'Nâng database lên phiên bản 19 (đổi tên phần mềm thành GOFAViet).';
+    }
+
+    if ($ver < 20) {
+        // v1.17.0: ảnh có sẵn là ảnh chụp thật và tách nhỏ hơn (bún, mì, gỏi cuốn, sinh tố...).
+        // Mục đang dùng ảnh có sẵn loại chung thì chuyển sang ảnh đúng món theo tên. Không đụng ảnh tiệm tự tải lên.
+        $split = [
+            'food-pho' => ['food-bun', 'food-bun-cha', 'food-mi'], 'food-lau' => ['food-canh'],
+            'food-goi-salad' => ['food-goi-cuon'], 'food-bo' => ['food-suon'], 'food-tom' => ['food-muc'],
+            'drink-ca-phe' => ['drink-ca-phe-sua', 'drink-bac-xiu'], 'drink-tra' => ['drink-tra-da', 'drink-tra-dao'],
+            'drink-cocktail' => ['drink-sinh-to'], 'nail-son-mong' => ['nail-dap-bot', 'nail-gel', 'nail-cat-da', 'nail-thao', 'nail-chan'], 'hair-say' => ['hair-sap'],
+            'spa-massage' => ['spa-co-vai-gay'], 'spa-thao-moc' => ['spa-goi'], 'groc-gia-vi' => ['groc-dau-an'],
+            'cos-xa-phong' => ['cos-dau-goi'], 'flower-bo' => ['flower-ke'], 'furn-ghe' => ['furn-ban-an', 'furn-ghe-lam-viec'],
+            'med-chup' => ['med-sieu-am'], 'gym-yoga' => ['gym-pilates'], 'gym-boxing' => ['gym-gang'], 'veh-may' => ['veh-bugi'],
+        ];
+        if (function_exists('guess_preset')) {
+            $up = $pdo->prepare('UPDATE products SET image = ? WHERE id = ?');
+            $rows = $pdo->query("SELECT p.id, p.name, p.image, s.industry FROM products p JOIN shops s ON s.id = p.shop_id WHERE p.image LIKE 'preset:%'")->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($rows as $r) {
+                $img = guess_preset((string)$r['name'], (string)$r['industry']);
+                if ($img && in_array(substr($img, 7), $split[substr($r['image'], 7)] ?? [], true)) {
+                    $up->execute([$img, $r['id']]);
+                }
+            }
+        }
+        $done[] = 'Nâng database lên phiên bản 20 (ảnh mẫu đúng món hơn).';
     }
 
     $pdo->prepare("REPLACE INTO settings (k, v) VALUES ('schema_version', ?)")->execute([(string)SCHEMA_VERSION]);
