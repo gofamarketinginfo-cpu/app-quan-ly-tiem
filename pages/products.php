@@ -320,7 +320,7 @@ layout_start($title);
     <div class="presets">
       <?php foreach (PRESETS as $k => $label): $g = explode('-', $k)[0]; ?>
         <button type="button" class="pre <?= $curPreset === $k ? 'on' : '' ?>" data-k="<?= $k ?>" data-g="<?= $g ?>" title="<?= h($label) ?>" <?= $g === $myGroups[0] ? '' : 'hidden' ?>>
-          <img src="assets/presets/<?= $k ?>.jpg" alt="" loading="lazy"><span><?= h($label) ?></span></button>
+          <img src="assets/presets/<?= $k ?>.jpg?v=<?= APP_VERSION ?>" alt="" loading="lazy"><span><?= h($label) ?></span></button>
       <?php endforeach; ?>
     </div>
     <?php if (!$edit): ?><p class="muted">Không chọn ảnh: hệ thống tự gắn ảnh có sẵn hợp với tên (nếu tìm được).</p><?php endif; ?>
@@ -377,7 +377,7 @@ layout_start($title);
     p.onclick = function () {
       document.querySelectorAll('.pre').forEach(function (x) { x.classList.remove('on'); }); p.classList.add('on');
       preset.value = p.dataset.k; photo.value = '';
-      preview.innerHTML = '<img src="assets/presets/' + p.dataset.k + '.jpg" alt="">';
+      preview.innerHTML = '<img src="assets/presets/' + p.dataset.k + '.jpg?v=<?= APP_VERSION ?>" alt="">';
     };
   });
   var no = document.getElementById('noimg');

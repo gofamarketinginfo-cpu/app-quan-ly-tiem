@@ -5,7 +5,7 @@ date_default_timezone_set('Asia/Ho_Chi_Minh');
 mb_internal_encoding('UTF-8');
 
 define('APP_ROOT', dirname(__DIR__));
-define('APP_VERSION', '1.16.3');
+define('APP_VERSION', '1.17.0');
 // Ảnh tải lên: dung lượng tối đa và cạnh dài nhất sau khi thu nhỏ
 const IMG_MAX_BYTES = 3 * 1024 * 1024;
 const IMG_MAX_SIDE = 800;
@@ -960,7 +960,7 @@ function product_img(?string $image): ?string
     }
     if (str_starts_with($image, 'preset:')) {
         $k = substr($image, 7);
-        return isset(PRESETS[$k]) ? 'assets/presets/' . $k . '.jpg' : null;
+        return isset(PRESETS[$k]) ? 'assets/presets/' . $k . '.jpg?v=' . APP_VERSION : null;
     }
     return preg_match('#^uploads/(\d+)/([a-f0-9]{20})\.jpg$#', $image, $m) ? 'img.php?f=' . $m[1] . '/' . $m[2] : null;
 }
